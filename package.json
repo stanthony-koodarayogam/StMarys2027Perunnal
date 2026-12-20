@@ -1,0 +1,16 @@
+{
+  "name": "stmarys-2027-perunnal",
+  "private": true,
+  "description": "St. Anthony Koodarayogam: Perunnal 2027 outfit orders and feast info (GitHub Pages + Firebase)",
+  "scripts": {
+    "serve": "npx --yes http-server@14.1.1 . -p 5510 -c-1",
+    "emulators": "firebase emulators:start --only firestore,auth --project st-anthony-koodarayogam",
+    "seed": "node tests/seed-emulator.mjs",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-koodarayogam-rules \"node --test tests/rules.test.mjs\"",
+    "deploy:rules": "firebase deploy --only firestore:rules --project st-anthony-koodarayogam"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "4.0.1",
+    "firebase": "11.10.0"
+  }
+}

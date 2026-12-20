@@ -1,0 +1,148 @@
+rules_version = '2';
+// Who may do what. Run the tests (npm run test:rules) before every deploy.
+//
+// - Anyone (anonymous sign-in) may CREATE an order while ordering is open,
+//   plus its public status card. Nobody but staff can read orders back.
+// - A status card is fetched by its unguessable code only (no listing). It
+//   holds names, items, totals and statuses: never phone, email or address.
+// - Staff are listed in allowedUsers/{email} (edited by an owner, never in the
+//   code): { name, owner?: true, access: { outfits: "manager" | "treasurer" |
+//   "distribution" | "viewer" } }.
+// - Data lives under envs/live (the real site) or envs/dev (localhost testing).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function verifiedEmail() {
+      return signedIn()
+        && request.auth.token.get('email', null) is string
+        && request.auth.token.get('email_verified', false) == true;
+    }
+    function staffPath() {
+      return /databases/$(database)/documents/allowedUsers/$(request.auth.token.email);
+    }
+    function isStaff() { return verifiedEmail() && exists(staffPath()); }
+    function staff() { return get(staffPath()).data; }
+    function isOwner() { return isStaff() && staff().get('owner', false) == true; }
+    function role(area) { return isStaff() ? staff().get('access', {}).get(area, '') : ''; }
+    function hasRole(area, roles) { return isOwner() || (isStaff() && role(area) in roles); }
+    function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+
+    match /allowedUsers/{email} {
+      allow get: if verifiedEmail() && (email == request.auth.token.email || isOwner());
+      allow list: if isOwner();
+      // Owners manage staff but cannot edit their own record (no accidental lock-out).
+      allow create, update, delete: if isOwner() && email != request.auth.token.email;
+    }
+
+    match /envs/{env} {
+      function okEnv() { return env == 'live' || env == 'dev'; }
+      function cfg() { return get(/databases/$(database)/documents/envs/$(env)/config/site).data; }
+      function ordersOpen() {
+        return cfg().get('ordersOpen', false) == true
+          && (cfg().get('deadline', null) == null || request.time < cfg().deadline);
+      }
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+      // ---------- settings ----------
+      function validConfig(d) {
+        return d.ordersOpen is bool
+          && d.items is list && d.items.size() >= 1 && d.items.size() <= 20
+          && d.payees is list && d.payees.size() <= 10
+          && d.contacts is list && d.contacts.size() <= 40
+          && (d.get('deadline', null) == null || d.deadline is timestamp);
+      }
+      match /config/{docId} {
+        allow get: if okEnv();
+        allow list: if false;
+        allow create, update: if okEnv() && docId == 'site'
+          && hasRole('outfits', ['manager']) && validConfig(request.resource.data);
+        allow delete: if false;
+      }
+
+      // ---------- orders ----------
+      function baseKeys() {
+        return ['fullName', 'familyName', 'ordering', 'uid', 'createdAt',
+                'paymentStatus', 'distributionStatus', 'emailStatus', 'amountPaid'];
+      }
+      function orderKeys() {
+        return baseKeys().concat(['phone', 'email', 'lines', 'shipping', 'kerala',
+                                  'total', 'unpricedQty', 'statusCode']);
+      }
+      function validNewOrder(d) {
+        return str(d.fullName, 1, 80) && str(d.familyName, 1, 80) && d.ordering is bool
+          && d.uid == request.auth.uid && d.createdAt == request.time && d.amountPaid == 0
+          && (
+            (d.ordering == false && d.keys().hasOnly(baseKeys())
+              && d.paymentStatus == 'N/A' && d.distributionStatus == 'N/A' && d.emailStatus == 'none')
+            ||
+            (d.ordering == true && d.keys().hasOnly(orderKeys())
+              && d.keys().hasAll(['phone', 'email', 'lines', 'shipping', 'total', 'unpricedQty', 'statusCode'])
+              && str(d.phone, 7, 25)
+              && str(d.email, 5, 120) && d.email.matches('[^@ ]+@[^@ ]+[.][^@ ]+')
+              && d.lines is list && d.lines.size() >= 1 && d.lines.size() <= 20
+              && d.shipping in ['USA', 'Kerala']
+              && (d.shipping == 'USA' ? !('kerala' in d) : (d.kerala is map && d.kerala.size() <= 10))
+              && d.total is number && d.total >= 0 && d.total <= 5000
+              && d.unpricedQty is int && d.unpricedQty >= 0 && d.unpricedQty <= 100
+              && str(d.statusCode, 10, 20)
+              && d.paymentStatus == 'Pending' && d.distributionStatus == 'Ordered'
+              && d.emailStatus == 'pending')
+          );
+      }
+      function payKeys() {
+        return ['paymentStatus', 'paymentMethod', 'receivedBy', 'amountPaid', 'paymentNote',
+                'history', 'updatedAt', 'updatedBy'];
+      }
+      function distKeys() {
+        return ['distributionStatus', 'distributionNote', 'history', 'updatedAt', 'updatedBy'];
+      }
+      function staffOrderUpdateOk() {
+        return request.resource.data.updatedBy == request.auth.token.email
+          && request.resource.data.updatedAt == request.time
+          && (
+            (hasRole('outfits', ['manager']) && !changed().hasAny(['uid', 'createdAt', 'statusCode', 'ordering']))
+            || (role('outfits') == 'treasurer' && changed().hasOnly(payKeys()))
+            || (role('outfits') == 'distribution' && changed().hasOnly(distKeys()))
+          );
+      }
+      match /orders/{orderId} {
+        allow create: if okEnv() && signedIn() && ordersOpen() && validNewOrder(request.resource.data);
+        allow read: if okEnv() && hasRole('outfits', ['manager', 'treasurer', 'distribution', 'viewer']);
+        allow update: if okEnv() && verifiedEmail() && staffOrderUpdateOk();
+        allow delete: if okEnv() && isOwner();
+      }
+
+      // ---------- public status cards ----------
+      function statusKeys() {
+        return ['orderId', 'fullName', 'familyName', 'lines', 'shipping', 'total', 'unpricedQty',
+                'paymentStatus', 'amountPaid', 'distributionStatus', 'createdAt', 'updatedAt'];
+      }
+      function validNewStatus(code, d) {
+        let o = getAfter(/databases/$(database)/documents/envs/$(env)/orders/$(d.orderId)).data;
+        return d.keys().hasOnly(statusKeys()) && d.keys().hasAll(statusKeys())
+          && o.statusCode == code && o.uid == request.auth.uid
+          && d.fullName == o.fullName && d.familyName == o.familyName && d.lines == o.lines
+          && d.shipping == o.shipping && d.total == o.total && d.unpricedQty == o.unpricedQty
+          && d.paymentStatus == 'Pending' && d.amountPaid == 0 && d.distributionStatus == 'Ordered'
+          && d.createdAt == request.time && d.updatedAt == request.time;
+      }
+      function staffStatusUpdateOk() {
+        return request.resource.data.updatedAt == request.time
+          && (
+            (hasRole('outfits', ['manager']) && !changed().hasAny(['orderId', 'createdAt']))
+            || (role('outfits') == 'treasurer' && changed().hasOnly(['paymentStatus', 'amountPaid', 'updatedAt']))
+            || (role('outfits') == 'distribution' && changed().hasOnly(['distributionStatus', 'updatedAt']))
+          );
+      }
+      match /status/{code} {
+        allow get: if okEnv();
+        allow list: if false;
+        allow create: if okEnv() && signedIn() && str(code, 10, 20)
+          && validNewStatus(code, request.resource.data);
+        allow update: if okEnv() && verifiedEmail() && staffStatusUpdateOk();
+        allow delete: if okEnv() && isOwner();
+      }
+    }
+  }
+}

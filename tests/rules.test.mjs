@@ -1,0 +1,205 @@
+// Security-rule tests. Run with: npm run test:rules
+// Uses the local Firestore emulator only; never touches the real database.
+// All people and numbers below are made up.
+import { readFileSync } from 'node:fs';
+import { test, before, after, beforeEach } from 'node:test';
+import {
+  initializeTestEnvironment, assertSucceeds, assertFails,
+} from '@firebase/rules-unit-testing';
+import firebase from 'firebase/compat/app';
+
+const STAFF = {
+  'owner@example.com':    { name: 'Owner', owner: true, access: {} },
+  'manager@example.com':  { name: 'Manager', access: { outfits: 'manager' } },
+  'treasurer@example.com':{ name: 'Treasurer', access: { outfits: 'treasurer' } },
+  'dist@example.com':     { name: 'Distribution', access: { outfits: 'distribution' } },
+  'viewer@example.com':   { name: 'Viewer', access: { outfits: 'viewer' } },
+};
+const OPEN_CONFIG = { ordersOpen: true, deadline: null, items: [{ id: 'saree', price: 25 }], payees: [], contacts: [] };
+
+let env;
+const ts = () => firebase.firestore.FieldValue.serverTimestamp();
+const staffDb = (email, verified = true) =>
+  env.authenticatedContext(email, { email, email_verified: verified }).firestore();
+const anonDb = (uid = 'anon1') =>
+  env.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+
+function newOrder(uid = 'anon1', extra = {}) {
+  return {
+    fullName: 'Test Member', familyName: 'Testhouse', ordering: true, uid,
+    createdAt: ts(), paymentStatus: 'Pending', distributionStatus: 'Ordered', emailStatus: 'pending',
+    amountPaid: 0, phone: '555-123-4567', email: 'member@example.com',
+    lines: [{ item: 'saree', size: '', qty: 2, price: 25 }], shipping: 'USA',
+    total: 50, unpricedQty: 0, statusCode: 'ABCDEFGHJK23', ...extra,
+  };
+}
+function statusFor(orderId, o) {
+  return {
+    orderId, fullName: o.fullName, familyName: o.familyName, lines: o.lines, shipping: o.shipping,
+    total: o.total, unpricedQty: o.unpricedQty, paymentStatus: 'Pending', amountPaid: 0,
+    distributionStatus: 'Ordered', createdAt: ts(), updatedAt: ts(),
+  };
+}
+async function placeOrder(db, id, o) {
+  const batch = db.batch();
+  batch.set(db.doc(`envs/live/orders/${id}`), o);
+  batch.set(db.doc(`envs/live/status/${o.statusCode}`), statusFor(id, o));
+  return batch.commit();
+}
+async function setConfig(cfg) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc('envs/live/config/site').set(cfg);
+  });
+}
+async function seedOrder(id = 'o1') {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const o = newOrder('anon1', { createdAt: new Date(), statusCode: 'SEEDEDCODE99' });
+    await db.doc(`envs/live/orders/${id}`).set(o);
+    await db.doc(`envs/live/status/SEEDEDCODE99`).set({ ...statusFor(id, o), createdAt: new Date(), updatedAt: new Date() });
+  });
+}
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-koodarayogam-rules',
+    firestore: { rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8') },
+  });
+});
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const [email, rec] of Object.entries(STAFF)) await db.doc(`allowedUsers/${email}`).set(rec);
+  });
+  await setConfig(OPEN_CONFIG);
+});
+after(async () => { await env.cleanup(); });
+
+// ---------- placing orders ----------
+test('a member (anonymous) can place an order with its status card', async () => {
+  await assertSucceeds(placeOrder(anonDb(), 'o1', newOrder()));
+});
+test('a "No, not ordering" response is accepted with only names', async () => {
+  const db = anonDb();
+  await assertSucceeds(db.doc('envs/live/orders/n1').set({
+    fullName: 'Test Member', familyName: 'Testhouse', ordering: false, uid: 'anon1', createdAt: ts(),
+    paymentStatus: 'N/A', distributionStatus: 'N/A', emailStatus: 'none', amountPaid: 0,
+  }));
+});
+test('Kerala orders carry an address; USA orders may not', async () => {
+  await assertSucceeds(placeOrder(anonDb(), 'k1', newOrder('anon1', {
+    shipping: 'Kerala', kerala: { firstName: 'A', lastName: 'B', address: 'X', city: 'Kottayam', state: 'Kerala', pin: '686001', phone: '+91 9000000000' },
+  })));
+  await assertFails(placeOrder(anonDb(), 'u1', newOrder('anon1', {
+    statusCode: 'ZZZZZZZZZZ22', kerala: { city: 'x' },
+  })));
+});
+test('signed-out visitors cannot place orders', async () => {
+  const db = env.unauthenticatedContext().firestore();
+  await assertFails(db.doc('envs/live/orders/x').set(newOrder('nobody')));
+});
+test('orders are refused when ordering is closed or past the deadline', async () => {
+  await setConfig({ ...OPEN_CONFIG, ordersOpen: false });
+  await assertFails(placeOrder(anonDb(), 'o1', newOrder()));
+  await setConfig({ ...OPEN_CONFIG, deadline: new Date('2020-01-01') });
+  await assertFails(placeOrder(anonDb(), 'o1', newOrder()));
+  await setConfig({ ...OPEN_CONFIG, deadline: new Date('2099-01-01') });
+  await assertSucceeds(placeOrder(anonDb(), 'o1', newOrder()));
+});
+test('orders cannot pre-mark themselves paid, fake another uid, or add fields', async () => {
+  await assertFails(placeOrder(anonDb(), 'o1', newOrder('anon1', { paymentStatus: 'Paid' })));
+  await assertFails(placeOrder(anonDb(), 'o2', newOrder('someoneElse')));
+  await assertFails(placeOrder(anonDb(), 'o3', newOrder('anon1', { amountPaid: 50 })));
+  await assertFails(placeOrder(anonDb(), 'o4', newOrder('anon1', { adminNote: 'hi' })));
+  await assertFails(placeOrder(anonDb(), 'o5', newOrder('anon1', { email: 'not-an-email' })));
+  await assertFails(placeOrder(anonDb(), 'o6', newOrder('anon1', { lines: [] })));
+});
+test('a status card must match its order and cannot overwrite another card', async () => {
+  const db = anonDb();
+  const o = newOrder();
+  const batch = db.batch();
+  batch.set(db.doc('envs/live/orders/o1'), o);
+  batch.set(db.doc(`envs/live/status/${o.statusCode}`), { ...statusFor('o1', o), total: 0 });
+  await assertFails(batch.commit());
+  await seedOrder('seeded');
+  await assertFails(placeOrder(anonDb('anon2'), 'o9', newOrder('anon2', { statusCode: 'SEEDEDCODE99' })));
+});
+test('the dev data set works the same; other names are refused', async () => {
+  const db = anonDb();
+  await env.withSecurityRulesDisabled(async (ctx) => { await ctx.firestore().doc('envs/dev/config/site').set(OPEN_CONFIG); });
+  await assertSucceeds(db.doc('envs/dev/orders/d1').set(newOrder()));
+  await assertFails(db.doc('envs/hack/orders/d1').set(newOrder()));
+});
+
+// ---------- privacy ----------
+test('members and strangers cannot read or list orders', async () => {
+  await seedOrder();
+  await assertFails(anonDb().doc('envs/live/orders/o1').get());
+  await assertFails(anonDb().collection('envs/live/orders').get());
+  await assertFails(staffDb('stranger@example.com').doc('envs/live/orders/o1').get());
+  await assertFails(env.unauthenticatedContext().firestore().doc('envs/live/orders/o1').get());
+});
+test('anyone with the code can open a status card, but cards cannot be listed', async () => {
+  await seedOrder();
+  await assertSucceeds(env.unauthenticatedContext().firestore().doc('envs/live/status/SEEDEDCODE99').get());
+  await assertFails(env.unauthenticatedContext().firestore().collection('envs/live/status').get());
+});
+test('settings are public to read; only managers/owners can change them', async () => {
+  await assertSucceeds(env.unauthenticatedContext().firestore().doc('envs/live/config/site').get());
+  await assertFails(anonDb().doc('envs/live/config/site').set(OPEN_CONFIG));
+  await assertFails(staffDb('treasurer@example.com').doc('envs/live/config/site').set(OPEN_CONFIG));
+  await assertSucceeds(staffDb('manager@example.com').doc('envs/live/config/site').set(OPEN_CONFIG));
+  await assertSucceeds(staffDb('owner@example.com').doc('envs/live/config/site').set(OPEN_CONFIG));
+});
+
+// ---------- staff roles ----------
+const stamp = (email, fields) => ({ ...fields, updatedAt: ts(), updatedBy: email });
+test('every staff role can read orders', async () => {
+  await seedOrder();
+  for (const email of Object.keys(STAFF)) {
+    await assertSucceeds(staffDb(email).doc('envs/live/orders/o1').get());
+    await assertSucceeds(staffDb(email).collection('envs/live/orders').get());
+  }
+});
+test('treasurer updates payment fields only', async () => {
+  await seedOrder();
+  const db = staffDb('treasurer@example.com');
+  await assertSucceeds(db.doc('envs/live/orders/o1').update(stamp('treasurer@example.com', { paymentStatus: 'Paid', amountPaid: 50, paymentMethod: 'Zelle' })));
+  await assertFails(db.doc('envs/live/orders/o1').update(stamp('treasurer@example.com', { distributionStatus: 'Delivered' })));
+  await assertSucceeds(db.doc('envs/live/status/SEEDEDCODE99').update({ paymentStatus: 'Paid', amountPaid: 50, updatedAt: ts() }));
+  await assertFails(db.doc('envs/live/status/SEEDEDCODE99').update({ distributionStatus: 'Delivered', updatedAt: ts() }));
+});
+test('distribution helpers update delivery fields only', async () => {
+  await seedOrder();
+  const db = staffDb('dist@example.com');
+  await assertSucceeds(db.doc('envs/live/orders/o1').update(stamp('dist@example.com', { distributionStatus: 'Delivered' })));
+  await assertFails(db.doc('envs/live/orders/o1').update(stamp('dist@example.com', { paymentStatus: 'Paid' })));
+});
+test('viewers cannot change anything; updates must be signed by the editor', async () => {
+  await seedOrder();
+  await assertFails(staffDb('viewer@example.com').doc('envs/live/orders/o1').update(stamp('viewer@example.com', { paymentStatus: 'Paid' })));
+  await assertFails(staffDb('treasurer@example.com').doc('envs/live/orders/o1').update(stamp('someone@example.com', { paymentStatus: 'Paid' })));
+});
+test('managers can correct orders but not who placed them; only owners delete', async () => {
+  await seedOrder();
+  const db = staffDb('manager@example.com');
+  await assertSucceeds(db.doc('envs/live/orders/o1').update(stamp('manager@example.com', { phone: '555-999-0000', adminNote: 'fixed' })));
+  await assertFails(db.doc('envs/live/orders/o1').update(stamp('manager@example.com', { uid: 'x' })));
+  await assertFails(db.doc('envs/live/orders/o1').delete());
+  await assertSucceeds(staffDb('owner@example.com').doc('envs/live/orders/o1').delete());
+});
+test('an unverified email gets no staff access', async () => {
+  await seedOrder();
+  await assertFails(staffDb('manager@example.com', false).doc('envs/live/orders/o1').get());
+});
+
+// ---------- staff list ----------
+test('staff read their own record; only owners manage others', async () => {
+  await assertSucceeds(staffDb('viewer@example.com').doc('allowedUsers/viewer@example.com').get());
+  await assertFails(staffDb('viewer@example.com').doc('allowedUsers/owner@example.com').get());
+  await assertFails(staffDb('manager@example.com').doc('allowedUsers/new@example.com').set({ access: { outfits: 'viewer' } }));
+  await assertSucceeds(staffDb('owner@example.com').doc('allowedUsers/new@example.com').set({ name: 'New', access: { outfits: 'viewer' } }));
+  await assertFails(staffDb('owner@example.com').doc('allowedUsers/owner@example.com').delete());
+  await assertFails(anonDb().doc('allowedUsers/anon@example.com').set({ owner: true }));
+});
