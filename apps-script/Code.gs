@@ -10,7 +10,18 @@
  * See README.md, "Order confirmation emails".
  *
  * Gmail limit: a free account can email ~100 recipients a day. Each order uses
- * 2 (member + CC), so about 50 a day; extras go out automatically the next day.
+ * 2 (member + CC), so about 40 a day (some is kept in reserve); extras go out
+ * automatically the next day.
+ *
+ * Guard rails against fake orders (anyone can type any email address):
+ *  - At most PER_ADDRESS_PER_DAY emails to the same address per day. Extra ones
+ *    are marked "held"; the committee can still use "Send the confirmation email
+ *    again" on a real order, which skips this limit.
+ *  - If more than FLOOD_LIMIT new orders arrive within FLOOD_WINDOW_MIN minutes,
+ *    all emails pause and the group inbox gets one alert. Emails resume on their
+ *    own once the waiting list is back to normal (e.g. the fake orders were
+ *    deleted), or straight away if you run resumeEmails.
+ *  - KEEP_IN_RESERVE of the daily Gmail limit is never used by this script.
  */
 
 var PROJECT_ID = 'st-anthony-koodarayogam';
@@ -18,7 +29,12 @@ var SITE_URL = 'https://stanthony-koodarayogam.github.io/StMarys2027Perunnal/';
 // 'live' = the real website. Add 'dev' while testing from localhost.
 var ENVS = ['live'];
 var DEV_SITE_URL = 'http://localhost:5510/';
-var BATCH = 20;
+var BATCH = 20;                 // emails sent per run (every 5 minutes)
+var PER_ADDRESS_PER_DAY = 2;    // emails to one address per day
+var FLOOD_WINDOW_MIN = 10;      // flood check: look at orders from the last 10 minutes...
+var FLOOD_LIMIT = 20;           // ...more new orders waiting than this = pause
+var RESUME_AT = 5;              // paused: resume once 5 or fewer emails are waiting
+var KEEP_IN_RESERVE = 20;       // of Gmail's daily limit, never used by this script
 
 var BASE = 'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents';
 
@@ -37,8 +53,21 @@ function testConnection() {
   ENVS.forEach(function (env) {
     var cfg = getConfig(env);
     var pending = findPending(env);
-    Logger.log(env + ': settings ' + (cfg ? 'found' : 'NOT saved yet') + ', ' + pending.length + ' email(s) waiting. Mail quota left today: ' + MailApp.getRemainingDailyQuota());
+    var paused = PropertiesService.getScriptProperties().getProperty('paused:' + env);
+    Logger.log(env + ': settings ' + (cfg ? 'found' : 'NOT saved yet') + ', ' + pending.length + ' email(s) waiting' +
+      (paused ? ', EMAILS PAUSED since ' + JSON.parse(paused).at : '') + '. Mail quota left today: ' + MailApp.getRemainingDailyQuota());
   });
+}
+
+/** Run by hand after an "emails paused" alert, once you've checked the orders. */
+function resumeEmails() {
+  var props = PropertiesService.getScriptProperties();
+  ENVS.forEach(function (env) {
+    props.deleteProperty('paused:' + env);
+    // Orders already waiting were checked by a person: don't let them trip the pause again.
+    props.setProperty('resumedAt:' + env, String(Date.now()));
+  });
+  Logger.log('Emails resumed. Waiting emails go out within 5 minutes.');
 }
 
 /** Called by the timer. */
@@ -47,18 +76,30 @@ function sendPendingEmails() {
   if (!lock.tryLock(5000)) return;
   try {
     var me = Session.getEffectiveUser().getEmail();
+    var props = PropertiesService.getScriptProperties();
     ENVS.forEach(function (env) {
       var cfg = getConfig(env) || {};
-      findPending(env).forEach(function (doc) {
-        if (MailApp.getRemainingDailyQuota() < 2) return;   // try again tomorrow
+      var pending = findPending(env);
+      if (floodPaused(env, pending, me, props)) return;
+      var sent = loadSentToday(props);
+      pending.slice(0, BATCH).forEach(function (doc) {
+        if (MailApp.getRemainingDailyQuota() < KEEP_IN_RESERVE + 2) return;   // try again tomorrow
         var o = doc.data;
         try {
           if (!o.email || !o.ordering) { markOrder(doc.name, 'none', ''); return; }
+          var addr = String(o.email).trim().toLowerCase();
+          if (!o.emailForce && (sent.counts[addr] || 0) >= PER_ADDRESS_PER_DAY) {
+            markOrder(doc.name, 'held', 'Not sent: this address already got ' + PER_ADDRESS_PER_DAY +
+              ' emails today. If the order is real, use "Send the confirmation email again".');
+            return;
+          }
           var mail = buildEmail(o, cfg, env);
           MailApp.sendEmail({
             to: o.email, cc: me, replyTo: me, name: 'St. Anthony Koodarayogam',
             subject: mail.subject, body: mail.text, htmlBody: mail.html
           });
+          sent.counts[addr] = (sent.counts[addr] || 0) + 1;
+          props.setProperty('sentToday', JSON.stringify(sent));
           markOrder(doc.name, 'sent', '');
         } catch (err) {
           Logger.log('Email failed for ' + doc.name + ': ' + err);
@@ -69,6 +110,46 @@ function sendPendingEmails() {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ---------- guard rails ----------
+function today() { return Utilities.formatDate(new Date(), 'America/Chicago', 'yyyy-MM-dd'); }
+// { day, counts: { address: emails sent today } }. Starts fresh each day.
+function loadSentToday(props) {
+  var s = null;
+  try { s = JSON.parse(props.getProperty('sentToday') || 'null'); } catch (e) {}
+  return s && s.day === today() ? s : { day: today(), counts: {} };
+}
+// True = don't send this run. Pauses (with one alert) when too many new orders
+// arrive at once; resumes on its own when the waiting list is small again.
+function floodPaused(env, pending, me, props) {
+  var key = 'paused:' + env;
+  var paused = props.getProperty(key);
+  if (paused) {
+    if (pending.length > RESUME_AT) return true;
+    props.deleteProperty(key);
+    Logger.log(env + ': emails resumed (' + pending.length + ' waiting).');
+    return false;
+  }
+  var cutoff = Math.max(Date.now() - FLOOD_WINDOW_MIN * 60000, Number(props.getProperty('resumedAt:' + env)) || 0);
+  var recent = pending.filter(function (d) {
+    var c = d.data.createdAt;
+    return c instanceof Date && c.getTime() >= cutoff;
+  }).length;
+  if (recent <= FLOOD_LIMIT) return false;
+  props.setProperty(key, JSON.stringify({ at: new Date().toISOString(), recent: recent }));
+  var site = env === 'dev' ? DEV_SITE_URL : SITE_URL;
+  MailApp.sendEmail({
+    to: me, name: 'Perunnal order emails',
+    subject: (env === 'dev' ? '[TEST] ' : '') + 'Order emails paused: ' + recent + ' orders in ' + FLOOD_WINDOW_MIN + ' minutes',
+    body: recent + ' orders were submitted in the last ' + FLOOD_WINDOW_MIN + ' minutes, which is unusual, so confirmation emails are paused.\n\n' +
+      'Please open the committee area (' + site + '#/admin), Orders tab, and check them.\n' +
+      '- If they are fake: an owner deletes them. Emails resume by themselves once 5 or fewer are waiting.\n' +
+      '- If they are real (for example, right after a WhatsApp announcement): open script.google.com, this project, choose resumeEmails at the top and click Run.\n\n' +
+      'Members still see their order and code on screen; only the email copy waits.'
+  });
+  Logger.log(env + ': EMAILS PAUSED, ' + recent + ' new orders in ' + FLOOD_WINDOW_MIN + ' minutes.');
+  return true;
 }
 
 // ---------- email ----------
@@ -94,9 +175,10 @@ function buildEmail(o, cfg, env) {
   var memo = o.fullName + ' – ' + o.familyName;
   var tbdText = tbd ? '(+ ' + tbd + ' item' + (tbd > 1 ? 's' : '') + ' with price to be confirmed – we will let you know the amount.)' : '';
   var payNames = payees.map(function (p) { return p.name; }).join(' or ');
-  var k = o.kerala || {};
+  // The Kerala address isn't repeated here: it's free text anyone can fill in,
+  // and the member typed it in themselves.
   var ship = o.shipping === 'Kerala'
-    ? 'Ship to Kerala: ' + [k.firstName + ' ' + k.lastName, k.address, k.apt, k.city, k.state, k.pin, k.phone].filter(function (x) { return x && String(x).trim(); }).join(', ')
+    ? 'Ship to Kerala (to the address you entered on the order form)'
     : 'Ship to USA';
 
   var subject = (env === 'dev' ? '[TEST] ' : '') + 'Your Perunnal 2027 outfit order – ' + money(total) + (tbd ? ' + TBD' : '');
@@ -159,7 +241,7 @@ function findPending(env) {
     structuredQuery: {
       from: [{ collectionId: 'orders' }],
       where: { fieldFilter: { field: { fieldPath: 'emailStatus' }, op: 'EQUAL', value: { stringValue: 'pending' } } },
-      limit: BATCH
+      limit: 50
     }
   }) || [];
   return res.filter(function (r) { return r.document; }).map(function (r) {
@@ -168,9 +250,11 @@ function findPending(env) {
 }
 function markOrder(name, status, error) {
   var url = 'https://firestore.googleapis.com/v1/' + name +
-    '?updateMask.fieldPaths=emailStatus&updateMask.fieldPaths=emailedAt&updateMask.fieldPaths=emailError';
+    '?updateMask.fieldPaths=emailStatus&updateMask.fieldPaths=emailedAt&updateMask.fieldPaths=emailError' +
+    '&updateMask.fieldPaths=emailForce';
   call('patch', url, { fields: {
     emailStatus: { stringValue: status },
+    emailForce: { booleanValue: false },
     emailedAt: { timestampValue: new Date().toISOString() },
     emailError: { stringValue: error || '' }
   } });

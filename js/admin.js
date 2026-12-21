@@ -163,7 +163,7 @@
     html += '<div class="card"><h3>Payments</h3><div class="row wrap">' + pills(pay) + '</div></div>' +
       '<div class="card"><h3>Delivery</h3><div class="row wrap">' + pills(dist) + '</div></div>' +
       '<div class="card"><h3>Confirmation emails</h3><div class="row wrap">' + pills(mail) + '</div>' +
-      '<p class="muted" style="margin:8px 0 0">“pending” emails go out within a few minutes once the email script is set up.</p></div>';
+      '<p class="muted" style="margin:8px 0 0">“pending” emails go out within a few minutes. “held” means the same email address already got 2 emails that day (a guard against fake orders): open the order and tap “Send the confirmation email again” if it’s real.</p></div>';
     body.innerHTML = html;
   }
 
@@ -238,7 +238,8 @@
       '<dt>Email</dt><dd><a href="mailto:' + esc(o.email) + '">' + esc(o.email) + '</a></dd>' +
       '<dt>Ship to</dt><dd>' + esc(o.shipping) + '</dd>' +
       (o.shipping === 'Kerala' ? '<dt>Kerala</dt><dd>' + esc([k.firstName + ' ' + k.lastName, k.address, k.apt, k.city, k.state, k.pin, k.phone].filter(Boolean).join(', ')) + '</dd>' : '') +
-      '<dt>Email copy</dt><dd>' + esc(o.emailStatus || '') + '</dd>' +
+      '<dt>Email copy</dt><dd>' + esc(o.emailStatus || '') +
+        (o.emailError && (o.emailStatus === 'held' || o.emailStatus === 'failed') ? '<br><small class="muted">' + esc(o.emailError) + '</small>' : '') + '</dd>' +
       '</dl>';
     if (can('pay')) {
       html += '<div class="card flat"><h3>Payment</h3>' +
@@ -279,7 +280,7 @@
     if (save) save.onclick = function(){ saveOrder(o, save); };
     var resend = document.getElementById('resendBtn');
     if (resend) resend.onclick = function(){
-      update(o, { emailStatus: 'pending' }, null, 'Asked to resend confirmation email').then(function(){ KY.toast('Email queued ✓'); KY.closeSheet(); });
+      update(o, { emailStatus: 'pending', emailForce: true }, null, 'Asked to resend confirmation email').then(function(){ KY.toast('Email queued ✓'); KY.closeSheet(); });
     };
     wireDelete(o);
   }

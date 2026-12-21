@@ -35,7 +35,12 @@ A small Google Apps Script inside the group Gmail sends each member a copy of th
 5. Approve the permissions. Google warns the app is "unverified" because it's your own script: **Advanced → Go to Perunnal order emails**.
 6. The log should say `live: settings found, 0 email(s) waiting`.
 
-Gmail's free limit is about 50 order emails a day. Extras go out the next day automatically, and members always see the confirmation on screen right away.
+Gmail's free limit is about 50 order emails a day; the script uses about 40 and keeps the rest in reserve. Extras go out the next day automatically, and members always see the confirmation on screen right away.
+
+**Guard rails against fake orders** (anyone can type any email address into the form):
+- **At most 2 emails to the same address per day.** Extra orders show **Email copy: held** in the committee area. If the order is real, a manager opens it and taps **Send the confirmation email again**, which skips the limit.
+- **Too many orders at once** (more than 20 in 10 minutes) **pauses all emails**, and the group inbox gets one "Order emails paused" alert. If the orders are fake, an owner deletes them and emails resume on their own. If they're real, open the script, pick `resumeEmails` in the function menu and click **Run**.
+- The email doesn't repeat the Kerala address text, so it can't be used to send someone else's message.
 
 ## Testing on this computer
 
