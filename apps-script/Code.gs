@@ -81,8 +81,9 @@ function buildEmail(o, cfg, env) {
   (cfg.items || []).forEach(function (it) { items[it.id] = it; });
   var total = 0, tbd = 0;
   var lines = (o.lines || []).map(function (l) {
+    var known = !!items[l.item];
     var it = items[l.item] || { name: l.item, sizes: [] };
-    var price = typeof it.price === 'number' ? it.price : (typeof l.price === 'number' ? l.price : null);
+    var price = typeof it.price === 'number' ? it.price : (known && typeof l.price === 'number' ? l.price : null);
     var size = '';
     (it.sizes || []).forEach(function (z) { if (z.id === l.size) size = ' – ' + z.label; });
     if (price == null) tbd += l.qty; else total += price * l.qty;

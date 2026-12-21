@@ -197,10 +197,10 @@
     var redraw = function(){
       var list = orders.filter(matches);
       document.getElementById('orderList').innerHTML = '<p class="muted">' + list.length + ' shown</p>' + (list.length ? list.map(function(o){
-        if (!o.ordering) return '<button class="order-row" type="button" data-id="' + o.id + '"><div class="top"><span>' + esc(o.fullName) + '</span><span class="pill">Not ordering</span></div>' +
+        if (!o.ordering) return '<button class="order-row" type="button" data-id="' + esc(o.id) + '"><div class="top"><span>' + esc(o.fullName) + '</span><span class="pill">Not ordering</span></div>' +
           '<div class="meta">' + esc(o.familyName) + ' · ' + esc(KY.fmtDateTime(o.createdAt)) + '</div></button>';
         var t = KY.orderTotal(o.lines);
-        return '<button class="order-row" type="button" data-id="' + o.id + '"><div class="top"><span>' + esc(o.fullName) + '</span><span>' + KY.money(t.total) + (t.unpricedQty ? '+' : '') + '</span></div>' +
+        return '<button class="order-row" type="button" data-id="' + esc(o.id) + '"><div class="top"><span>' + esc(o.fullName) + '</span><span>' + KY.money(t.total) + (t.unpricedQty ? '+' : '') + '</span></div>' +
           '<div class="meta">' + esc(o.familyName) + ' · ' + esc((o.lines || []).map(function(l){ return KY.lineText(l); }).join(', ')) + '</div>' +
           '<div class="pills"><span class="pill ' + payPill(o.paymentStatus) + '">' + esc(o.paymentStatus) + '</span><span class="pill">' + esc(o.distributionStatus) + '</span><span class="pill">' + esc(o.shipping) + '</span></div></button>';
       }).join('') : '<p class="card flat muted">No orders match.</p>');
@@ -221,7 +221,7 @@
     var t = KY.orderTotal(o.lines), k = o.kerala || {};
     var payees = (KY.settings.payees || []).map(function(p){ return p.name; }).filter(Boolean);
     var html = '<h2 id="sheetTitle">' + esc(o.fullName) + '</h2><p class="muted" style="margin-top:-6px">' + esc(o.familyName) +
-      (o.statusCode ? ' · ' + KY.prettyCode(o.statusCode) : '') + '<br>Submitted ' + esc(KY.fmtDateTime(o.createdAt)) + '</p>';
+      (o.statusCode ? ' · ' + esc(KY.prettyCode(o.statusCode)) : '') + '<br>Submitted ' + esc(KY.fmtDateTime(o.createdAt)) + '</p>';
     if (!o.ordering) {
       html += '<p class="notice info">Responded “No, I will not be ordering”.</p>';
       if (me.owner) html += '<button class="btn ghost block" type="button" id="delBtn">Delete this response</button>';

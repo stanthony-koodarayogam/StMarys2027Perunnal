@@ -129,10 +129,12 @@
     for (var i = 0; i < (it.sizes || []).length; i++) if (it.sizes[i].id === sizeId) return it.sizes[i].label;
     return sizeId;
   }
-  // Current price wins; otherwise the price saved on the order line.
+  // Current price wins; otherwise the price saved on the order line. A line for
+  // an item we don't sell never uses the price it was sent with.
   function linePrice(line, s){
     var it = itemById(line.item, s);
-    if (it && typeof it.price === 'number') return it.price;
+    if (!it) return null;
+    if (typeof it.price === 'number') return it.price;
     return typeof line.price === 'number' ? line.price : null;
   }
   // { total, unpricedQty } — unpriced = items whose price is still TBD.

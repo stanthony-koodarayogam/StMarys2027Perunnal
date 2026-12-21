@@ -90,6 +90,31 @@ service cloud.firestore {
         return baseKeys().concat(['phone', 'email', 'lines', 'shipping', 'kerala',
                                   'total', 'unpricedQty', 'statusCode']);
       }
+      // Each order line: 1-20 pieces, a sane price, short item and size codes. Rules can't
+      // loop, so up to 8 lines (the most the form makes) are checked one by one. Kept lean on
+      // purpose: a full 8-line Kerala order must stay under Firestore's 1,000-expression limit,
+      // and checking each line's field names (keys()) costs too much. Extra fields in a line are
+      // never shown anywhere.
+      function okLine(l) {
+        return l.qty is int && l.qty >= 1 && l.qty <= 20
+          && (l.price == null || (l.price >= 0 && l.price <= 1000))
+          && l.item.size() <= 20 && l.size.size() <= 4;
+      }
+      function okLines(ls) {
+        let n = ls.size();
+        return n >= 1 && n <= 8 && okLine(ls[0])
+          && (n < 2 || okLine(ls[1])) && (n < 3 || okLine(ls[2]))
+          && (n < 4 || okLine(ls[3])) && (n < 5 || okLine(ls[4]))
+          && (n < 6 || okLine(ls[5])) && (n < 7 || okLine(ls[6]))
+          && (n < 8 || okLine(ls[7]));
+      }
+      function okKerala(k) {
+        return k is map
+          && k.keys().hasOnly(['firstName', 'lastName', 'address', 'apt', 'city', 'state', 'pin', 'phone'])
+          && str(k.firstName, 1, 60) && str(k.lastName, 1, 60) && str(k.address, 1, 200)
+          && str(k.get('apt', ''), 0, 100) && str(k.city, 1, 60) && str(k.state, 1, 40)
+          && k.pin is string && k.pin.matches('[0-9]{6}') && str(k.phone, 5, 25);
+      }
       function validNewOrder(d) {
         return str(d.fullName, 1, 80) && str(d.familyName, 1, 80) && d.ordering is bool
           && d.uid == request.auth.uid && d.createdAt == request.time && d.amountPaid == 0
@@ -101,12 +126,12 @@ service cloud.firestore {
               && d.keys().hasAll(['phone', 'email', 'lines', 'shipping', 'total', 'unpricedQty', 'statusCode'])
               && str(d.phone, 7, 25)
               && str(d.email, 5, 120) && d.email.matches('[^@ ]+@[^@ ]+[.][^@ ]+')
-              && d.lines is list && d.lines.size() >= 1 && d.lines.size() <= 20
+              && okLines(d.lines)
               && d.shipping in ['USA', 'Kerala']
-              && (d.shipping == 'USA' ? !('kerala' in d) : (d.kerala is map && d.kerala.size() <= 10))
+              && (d.shipping == 'USA' ? !('kerala' in d) : okKerala(d.kerala))
               && d.total is number && d.total >= 0 && d.total <= 5000
               && d.unpricedQty is int && d.unpricedQty >= 0 && d.unpricedQty <= 100
-              && str(d.statusCode, 10, 20)
+              && d.statusCode is string && d.statusCode.matches('[A-Z0-9]{10,20}')
               && d.paymentStatus == 'Pending' && d.distributionStatus == 'Ordered'
               && d.emailStatus == 'pending')
           );
@@ -128,7 +153,9 @@ service cloud.firestore {
           );
       }
       match /orders/{orderId} {
-        allow create: if okEnv() && signedIn() && ordersOpen() && validNewOrder(request.resource.data);
+        // Plain IDs only: IDs end up in the committee screens.
+        allow create: if okEnv() && signedIn() && ordersOpen() && orderId.matches('[A-Za-z0-9]{1,40}')
+          && validNewOrder(request.resource.data);
         allow read: if okEnv() && hasRole('outfits', ['manager', 'treasurer', 'distribution', 'viewer']);
         allow update: if okEnv() && verifiedEmail() && staffOrderUpdateOk();
         allow delete: if okEnv() && isOwner();
@@ -159,7 +186,7 @@ service cloud.firestore {
       match /status/{code} {
         allow get: if okEnv();
         allow list: if false;
-        allow create: if okEnv() && signedIn() && str(code, 10, 20)
+        allow create: if okEnv() && signedIn() && code.matches('[A-Z0-9]{10,20}')
           && validNewStatus(code, request.resource.data);
         allow update: if okEnv() && verifiedEmail() && staffStatusUpdateOk();
         allow delete: if okEnv() && isOwner();

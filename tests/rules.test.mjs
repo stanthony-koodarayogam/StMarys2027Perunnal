@@ -234,3 +234,39 @@ test('anyone can read the Prasudenthis list; only treasurers, managers and owner
   await assertFails(staffDb('owner@example.com').doc('envs/live/prasudenthis/2027').set({ ...list('owner@example.com'), extra: 1 }));
   await assertFails(staffDb('owner@example.com').doc('envs/live/prasudenthis/2027').delete());
 });
+
+// ---------- tampered orders (security audit, Dec 2026) ----------
+test('order and status IDs must be plain letters and digits', async () => {
+  await assertFails(placeOrder(anonDb(), 'x" onfocus="alert(1)" y="', newOrder()));
+  await assertFails(placeOrder(anonDb(), 'o<img>', newOrder()));
+  await assertFails(placeOrder(anonDb(), 'o1', newOrder('anon1', { statusCode: '<b>CODE1234<b>' })));
+  await assertFails(placeOrder(anonDb(), 'o1', newOrder('anon1', { statusCode: 'abcdefghjk23' })));
+  await assertSucceeds(placeOrder(anonDb(), 'AbC123xyz', newOrder()));
+});
+test('order lines must have sane quantities, items, sizes and prices', async () => {
+  const line = (x) => ({ item: 'saree', size: '', qty: 1, price: 25, ...x });
+  const withLines = (lines, i) => newOrder('anon1', { lines, statusCode: 'LINESTEST' + i + 'AB' });
+  await assertFails(placeOrder(anonDb(), 'q1', withLines([line({ qty: 3 }), line({ qty: -3 })], 1)));
+  await assertFails(placeOrder(anonDb(), 'q2', withLines([line({ qty: 0 })], 2)));
+  await assertFails(placeOrder(anonDb(), 'q3', withLines([line({ qty: 9999 })], 3)));
+  await assertFails(placeOrder(anonDb(), 'q4', withLines([line({ qty: 1.5 })], 4)));
+  await assertFails(placeOrder(anonDb(), 'q5', withLines([line({ item: 'x'.repeat(500) })], 5)));
+  await assertFails(placeOrder(anonDb(), 'q6', withLines([line({ price: -10 })], 6)));
+  await assertFails(placeOrder(anonDb(), 'q7', withLines([line({ size: 'TOOLONG' })], 7)));
+  await assertFails(placeOrder(anonDb(), 'q8', withLines(Array(9).fill(line()), 8)));
+  // A full kurta order (6 sizes) plus saree and shawl still works.
+  const full = ['S', 'M', 'L', 'XL', 'XXL', 'XXXL'].map(z => line({ item: 'kurta', size: z }))
+    .concat([line(), line({ item: 'shawl', price: null })]);
+  await assertSucceeds(placeOrder(anonDb(), 'q9', withLines(full, 9)));
+  // ...also with a Kerala address (the heaviest order the form can make).
+  await assertSucceeds(placeOrder(anonDb(), 'q10', newOrder('anon1', { lines: full, statusCode: 'LINESTESTKER', shipping: 'Kerala',
+    kerala: { firstName: 'A', lastName: 'B', address: 'X', apt: '', city: 'Kottayam', state: 'Kerala', pin: '686001', phone: '+91 9000000000' } })));
+});
+test('Kerala addresses have fixed fields with length limits', async () => {
+  const k = { firstName: 'A', lastName: 'B', address: 'X', apt: '', city: 'Kottayam', state: 'Kerala', pin: '686001', phone: '+91 9000000000' };
+  const ord = (kerala, i) => newOrder('anon1', { shipping: 'Kerala', kerala, statusCode: 'KERALATEST' + i + 'A' });
+  await assertSucceeds(placeOrder(anonDb(), 'r1', ord(k, 1)));
+  await assertFails(placeOrder(anonDb(), 'r2', ord({ ...k, address: 'A'.repeat(5000) }, 2)));
+  await assertFails(placeOrder(anonDb(), 'r3', ord({ ...k, notes: 'spam' }, 3)));
+  await assertFails(placeOrder(anonDb(), 'r4', ord({ ...k, pin: '12' }, 4)));
+});

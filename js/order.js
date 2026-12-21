@@ -471,7 +471,7 @@
       el.innerHTML = '<h1>My order</h1>' +
         (mine.length
           ? '<div class="card"><h3>Orders from this phone</h3><ul class="list">' + mine.map(function(o){
-              return '<li><span>' + esc(o.name) + '<br><small class="muted">' + KY.prettyCode(o.code) + '</small></span><a class="btn small" href="#/status/' + o.code + '">Open</a></li>';
+              return '<li><span>' + esc(o.name) + '<br><small class="muted">' + esc(KY.prettyCode(o.code)) + '</small></span><a class="btn small" href="#/status/' + encodeURIComponent(KY.cleanCode(o.code)) + '">Open</a></li>';
             }).join('') + '</ul>' + (open ? '<a class="btn ghost block" href="#/order" style="margin-top:12px">Place another order</a>' : '') + '</div>'
           : '<div class="card"><h3>No orders from this phone yet</h3>' +
             (open
