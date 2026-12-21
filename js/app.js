@@ -96,14 +96,55 @@
       var people = (snap.exists && snap.data().people) || [];
       if (!people.length) { view.innerHTML = soon; return; }
       var paid = people.filter(function(p){ return p.status === 'paid'; }).length;
+      var filters = [['all', 'All', people.length], ['pledged', 'Pledged', people.length - paid], ['paid', 'Paid', paid]];
       view.innerHTML = '<h1>Prasudenthis 2027</h1>' +
         '<p class="muted">The ' + people.length + ' families sponsoring the Solemn Feast of the Assumption, August 15, 2027. Thank you for your support!</p>' +
-        '<div class="card"><div class="spread" style="margin-bottom:6px"><b>' + people.length + ' Prasudenthis</b>' +
-        '<small class="muted">' + paid + ' paid · ' + (people.length - paid) + ' pledged</small></div>' +
+        '<div class="card">' +
+        '<label class="field" style="margin-bottom:10px"><input type="search" id="prsQ" placeholder="Search names" autocomplete="off" aria-label="Search names"></label>' +
+        '<div class="pras-filters" role="group" aria-label="Show">' + filters.map(function(f, i){
+          return '<button type="button" data-f="' + f[0] + '" aria-pressed="' + (i === 0) + '">' + f[1] + '<small>' + f[2] + '</small></button>';
+        }).join('') + '</div>' +
+        '<div class="pras-sort" role="group" aria-label="Sort by"><span>Sort by</span>' +
+        '<button type="button" data-sort="first" aria-pressed="false">First name</button>' +
+        '<button type="button" data-sort="last" aria-pressed="true">Last name</button></div>' +
+        '<p class="muted" id="prsCount" style="margin:12px 0 0;font-size:14px"></p>' +
         '<ul class="list pras-list">' + people.map(function(p){
-          return '<li><span>' + esc(p.name) + '</span>' +
+          return '<li data-s="' + (p.status === 'paid' ? 'paid' : 'pledged') + '" data-n="' + esc(p.name.toLowerCase()) + '"><span>' + esc(p.name) + ' &amp; Family</span>' +
             (p.status === 'paid' ? '<span class="pill ok">Paid ✓</span>' : '<span class="pill">Pledged</span>') + '</li>';
-        }).join('') + '</ul></div>' + back;
+        }).join('') + '</ul><p class="muted" id="prsNone" hidden style="text-align:center">No names match.</p></div>' + back;
+      var q = document.getElementById('prsQ'), show = 'all';
+      function apply(){
+        var t = q.value.trim().toLowerCase(), n = 0;
+        view.querySelectorAll('.pras-list li').forEach(function(li){
+          var on = (show === 'all' || li.dataset.s === show) && (!t || li.dataset.n.indexOf(t) >= 0);
+          li.hidden = !on; if (on) n++;
+        });
+        document.getElementById('prsNone').hidden = n > 0;
+        document.getElementById('prsCount').textContent = 'Showing ' + n + ' of ' + people.length;
+      }
+      q.oninput = apply;
+      // Sort by first word (first name) or last word (family name); ties use the other part.
+      function sortBy(mode){
+        var ul = view.querySelector('.pras-list');
+        var key = function(li){
+          var w = li.dataset.n.split(' ');
+          var first = w[0], last = w[w.length - 1];
+          return mode === 'first' ? first + ' ' + last : last + ' ' + first;
+        };
+        Array.prototype.slice.call(ul.children).sort(function(a, b){ return key(a).localeCompare(key(b)); })
+          .forEach(function(li){ ul.appendChild(li); });
+        view.querySelectorAll('.pras-sort button').forEach(function(x){ x.setAttribute('aria-pressed', x.dataset.sort === mode); });
+      }
+      view.querySelectorAll('.pras-sort button').forEach(function(b){ b.onclick = function(){ sortBy(b.dataset.sort); }; });
+      sortBy('last');
+      view.querySelectorAll('.pras-filters button').forEach(function(b){
+        b.onclick = function(){
+          show = b.dataset.f;
+          view.querySelectorAll('.pras-filters button').forEach(function(x){ x.setAttribute('aria-pressed', x === b); });
+          apply();
+        };
+      });
+      apply();
     }).catch(function(err){ console.error(err); view.innerHTML = soon; });
   }
 

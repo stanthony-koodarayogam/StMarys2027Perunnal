@@ -111,6 +111,16 @@ body.admin-mode{ padding-bottom: 24px; }
 .list li:first-child{ border-top: 0; }
 .pill{ display: inline-block; font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--cream-2); color: var(--brown-2); white-space: nowrap; }
 .pras-list li{ padding: 10px 0; }
+.pras-filters{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.pras-filters button small{ display: block; font-size: 13px; font-weight: 600; opacity: .8; }
+.pras-sort{ display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 14px; color: var(--muted); }
+.pras-sort span{ margin-right: 2px; }
+.pras-sort button{ min-height: 40px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--card); color: var(--brown-2); font: inherit; font-weight: 700; cursor: pointer; }
+.pras-sort button[aria-pressed="true"]{ border-color: var(--brown); background: #FFF6E4; }
+.pras-sort button:focus-visible{ outline: 3px solid var(--gold); outline-offset: 2px; }
+.pras-filters button{ min-height: 52px; padding: 4px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--card); color: var(--brown-2); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.pras-filters button[aria-pressed="true"]{ border-color: var(--brown); background: #FFF6E4; box-shadow: inset 0 0 0 1px var(--brown); }
+.pras-filters button:focus-visible{ outline: 3px solid var(--gold); outline-offset: 2px; }
 .pill.ok{ background: var(--ok-bg); color: var(--ok); }
 .pill.warn{ background: var(--warn-bg); color: var(--warn); }
 .pill.bad{ background: var(--bad-bg); color: var(--bad); }
