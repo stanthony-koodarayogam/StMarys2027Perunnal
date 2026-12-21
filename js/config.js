@@ -21,6 +21,24 @@
   var ENV = IS_LOCAL ? 'dev' : 'live';
 
   firebase.initializeApp(firebaseConfig);
+
+  // App Check: an invisible reCAPTCHA score check (Google Cloud "Fraud
+  // Defense", formerly reCAPTCHA Enterprise) proves requests come from
+  // this site in a real browser, so scripts can't flood the database.
+  // The site key is public, like the config above. Empty key = App Check off.
+  // Localhost skips App Check unless this browser holds a debug token
+  // that is registered in Firebase (App Check > Apps > Manage debug
+  // tokens): localStorage.kyAppCheckDebug = '<token>'. An unregistered
+  // token would block every database call, and tokens never go in code.
+  var APP_CHECK_SITE_KEY = '6LcNwU0uAAAAAPL_yj1mtu6DyircStXtYTU5WfVZ';
+  var debugToken = null;
+  try { debugToken = localStorage.getItem('kyAppCheckDebug'); } catch (e) {}
+  if (APP_CHECK_SITE_KEY && !USE_EMULATOR && firebase.appCheck && (!IS_LOCAL || debugToken)) {
+    try {
+      if (IS_LOCAL) self.FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken;
+      firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY), true);
+    } catch (e) { console.warn('App Check did not start', e); }
+  }
   var auth = firebase.auth();
   var db = firebase.firestore();
   if (USE_EMULATOR) {
@@ -220,6 +238,11 @@
   }
 
   window.KY = {
+    recaptchaNote: function(){
+      return APP_CHECK_SITE_KEY ? '<p class="muted recaptcha-note">This site is protected by reCAPTCHA and the Google ' +
+        '<a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy Policy</a> and ' +
+        '<a href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms of Service</a> apply.</p>' : '';
+    },
     auth: auth, db: db, envRef: envRef, ENV: ENV, IS_LOCAL: IS_LOCAL, USE_EMULATOR: USE_EMULATOR,
     DEFAULTS: DEFAULTS, FEAST: FEAST,
     PAYMENT_STATUSES: PAYMENT_STATUSES, PAYMENT_METHODS: PAYMENT_METHODS, DIST_STATUSES: DIST_STATUSES,

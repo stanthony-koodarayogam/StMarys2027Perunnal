@@ -180,7 +180,8 @@
       '</div>' +
       '<div class="card"><h3>About</h3><p><b>St. Anthony Koodarayogam</b> is a family unit of St. Mary’s Knanaya Catholic Parish, Morton Grove, covering Mount Prospect, Wheeling, Prospect Heights, Arlington Heights, Vernon Hills, Palatine, Gurnee, Deerfield, Barrington, Long Grove, Round Lake and Grayslake.</p>' +
       '<p class="muted" style="margin:0">We are honored to host the 2027 Perunnal.</p></div>' +
-      '<p style="text-align:center"><a href="#/admin" class="muted">Committee login</a></p>';
+      '<p style="text-align:center"><a href="#/admin" class="muted">Committee login</a></p>' +
+      KY.recaptchaNote();
   }
 
   // ---------- router ----------

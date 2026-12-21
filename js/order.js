@@ -220,7 +220,8 @@
         : 'USA') + '</dd></dl>' +
       '<div class="row wrap" style="margin-top:8px"><button class="linkbtn" type="button" data-goto="0">Edit name</button>' +
       '<button class="linkbtn" type="button" data-goto="1">Edit contact</button>' +
-      '<button class="linkbtn" type="button" data-goto="3">Edit delivery</button></div></div>';
+      '<button class="linkbtn" type="button" data-goto="3">Edit delivery</button></div></div>' +
+      KY.recaptchaNote();
   }
 
   // ---------- action bar ----------

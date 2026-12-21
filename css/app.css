@@ -301,3 +301,8 @@ table.data th{ color: var(--muted); font-weight: 700; }
 }
 @media (prefers-reduced-motion: reduce){ *{ animation: none !important; transition: none !important; } }
 .contact-mail{ font-size: 15px; word-break: break-all; color: var(--brown-2); }
+
+/* reCAPTCHA badge would cover the tab bar; Google allows hiding it when
+   the text notice (KY.recaptchaNote) is shown instead. */
+.grecaptcha-badge { visibility: hidden; }
+.recaptcha-note { font-size: 12px; text-align: center; margin: 12px 0 0; }
