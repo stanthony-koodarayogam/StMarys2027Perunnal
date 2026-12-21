@@ -288,3 +288,4 @@ table.data th{ color: var(--muted); font-weight: 700; }
   .hero h1{ font-size: 44px; }
 }
 @media (prefers-reduced-motion: reduce){ *{ animation: none !important; transition: none !important; } }
+.contact-mail{ font-size: 15px; word-break: break-all; color: var(--brown-2); }

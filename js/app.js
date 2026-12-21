@@ -104,7 +104,9 @@
       (contacts.length
         ? '<ul class="list">' + contacts.map(function(c){
             var tel = String(c.phone || '').replace(/[^\d+]/g, '');
-            return '<li><span><b>' + esc(c.name) + '</b>' + (c.role ? '<br><small class="muted">' + esc(c.role) + '</small>' : '') + '</span>' +
+            var mail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email || '') ? c.email : '';
+            return '<li><span><b>' + esc(c.name) + '</b>' + (c.role ? '<br><small class="muted">' + esc(c.role) + '</small>' : '') +
+              (mail ? '<br><a class="contact-mail" href="mailto:' + esc(mail) + '">' + esc(mail) + '</a>' : '') + '</span>' +
               (tel ? '<a class="btn small ghost" href="tel:' + esc(tel) + '">' + esc(c.phone) + '</a>' : '') + '</li>';
           }).join('') + '</ul>'
         : '<p class="muted">Committee contacts will be listed here soon.</p>') +

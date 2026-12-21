@@ -474,7 +474,7 @@
     html += '</div>';
     html += '<div class="card"><h3>Who members pay</h3><p class="muted">Shown on the confirmation, status page and email.</p><div id="payees"></div>' +
       '<button class="btn small ghost" type="button" id="addPayee">+ Add person</button></div>';
-    html += '<div class="card"><h3>Contacts (More page)</h3><p class="muted">Name and phone are shown publicly.</p><div id="contacts"></div>' +
+    html += '<div class="card"><h3>Contacts (More page)</h3><p class="muted">Name, phone and email are shown publicly. Phone and email are optional.</p><div id="contacts"></div>' +
       '<button class="btn small ghost" type="button" id="addContact">+ Add contact</button></div>';
     html += '<button class="btn block" type="button" id="saveSettings">Save settings</button><div style="height:20px"></div>';
     body.innerHTML = html;
@@ -493,11 +493,11 @@
       el.querySelectorAll('[data-del]').forEach(function(b){ b.onclick = function(){ list.splice(+b.dataset.del, 1); drawRows(id, list, fields); }; });
     }
     var PF = [['name', 'Name'], ['zelle', 'Zelle ID (phone)', 'tel']];
-    var CF = [['name', 'Name'], ['role', 'Role (e.g. Costume committee)'], ['phone', 'Phone', 'tel']];
+    var CF = [['name', 'Name'], ['role', 'Role (e.g. Costume committee)'], ['phone', 'Phone', 'tel'], ['email', 'Email', 'email']];
     drawRows('payees', payees, PF);
     drawRows('contacts', contacts, CF);
     document.getElementById('addPayee').onclick = function(){ if (payees.length < 6) { payees.push({ name: '', zelle: '' }); drawRows('payees', payees, PF); } };
-    document.getElementById('addContact').onclick = function(){ if (contacts.length < 30) { contacts.push({ name: '', role: '', phone: '' }); drawRows('contacts', contacts, CF); } };
+    document.getElementById('addContact').onclick = function(){ if (contacts.length < 30) { contacts.push({ name: '', role: '', phone: '', email: '' }); drawRows('contacts', contacts, CF); } };
 
     document.getElementById('saveSettings').onclick = function(){
       var btn = this;
@@ -523,7 +523,7 @@
         keralaDisclaimer: document.getElementById('sKerala').value.trim() || KY.DEFAULTS.keralaDisclaimer,
         items: items,
         payees: payees.filter(function(p){ return (p.name || '').trim(); }).map(function(p){ return { name: p.name.trim(), zelle: (p.zelle || '').trim() }; }),
-        contacts: contacts.filter(function(c){ return (c.name || '').trim(); }).map(function(c){ return { name: c.name.trim(), role: (c.role || '').trim(), phone: (c.phone || '').trim() }; }),
+        contacts: contacts.filter(function(c){ return (c.name || '').trim(); }).map(function(c){ return { name: c.name.trim(), role: (c.role || '').trim(), phone: (c.phone || '').trim(), email: (c.email || '').trim() }; }),
         updatedBy: me.email,
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
       };
