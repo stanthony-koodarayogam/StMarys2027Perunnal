@@ -459,13 +459,14 @@
       '<label class="field"><span>Announcement on the Home page</span><textarea id="sAnn" maxlength="400">' + esc(s.announcement) + '</textarea></label>' +
       '<label class="field"><span>Shipping note (shown on the Delivery step)</span><input type="text" id="sShip" maxlength="200" value="' + esc(s.shippingNote) + '"></label>' +
       '<label class="field"><span>Kerala shipping disclaimer</span><textarea id="sKerala" maxlength="600">' + esc(s.keralaDisclaimer) + '</textarea></label></div>';
-    html += '<div class="card"><h3>Items & prices</h3>';
+    html += '<div class="card"><h3>Outfits & prices</h3>';
     s.items.forEach(function(it, i){
       html += '<div class="settings-item" data-i="' + i + '"><div class="spread"><b>' + esc(it.name) + '</b>' +
         '<label class="row" style="font-weight:600">Show <input type="checkbox" data-f="active"' + (it.active !== false ? ' checked' : '') + ' style="width:22px;height:22px"></label></div>' +
         '<label class="field"><span>Name</span><input type="text" data-f="name" maxlength="60" value="' + esc(it.name) + '"></label>' +
         '<label class="field"><span>For</span><input type="text" data-f="who" maxlength="40" value="' + esc(it.who || '') + '"></label>' +
         '<label class="field"><span>Description</span><input type="text" data-f="desc" maxlength="160" value="' + esc(it.desc || '') + '"></label>' +
+        '<label class="field"><span>Note (shown under the quantity)</span><input type="text" data-f="note" maxlength="160" value="' + esc(it.note || '') + '"></label>' +
         '<div class="grid2"><label class="field"><span>Price ($)</span><input type="number" inputmode="decimal" min="0" step="0.01" data-f="price" value="' + (typeof it.price === 'number' ? it.price : '') + '" placeholder="TBD"><small class="muted">Blank = to be confirmed</small></label>' +
         '<label class="field"><span>Max per order</span><input type="number" inputmode="numeric" min="1" max="20" data-f="maxQty" value="' + (it.maxQty || 5) + '"></label></div>' +
         (it.sizes && it.sizes.length ? '<small class="muted">Sizes: ' + esc(it.sizes.map(function(z){ return z.label; }).join(', ')) + '</small>' : '') +
@@ -506,7 +507,7 @@
         var g = function(f){ return box.querySelector('[data-f="' + f + '"]'); };
         var price = g('price').value.trim();
         return Object.assign({}, it, {
-          name: g('name').value.trim() || it.name, who: g('who').value.trim(), desc: g('desc').value.trim(),
+          name: g('name').value.trim() || it.name, who: g('who').value.trim(), desc: g('desc').value.trim(), note: g('note').value.trim(),
           price: price === '' ? null : Math.round(parseFloat(price) * 100) / 100,
           maxQty: Math.max(1, Math.min(20, parseInt(g('maxQty').value, 10) || 5)),
           active: g('active').checked

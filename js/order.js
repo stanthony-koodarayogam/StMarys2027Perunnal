@@ -6,7 +6,7 @@
   var KY = window.KY, esc = KY.esc;
   var DRAFT_KEY = 'ky-order-draft-2';
   var MINE_KEY = 'ky-my-orders';
-  var STEPS = ['You', 'Contact', 'Items', 'Delivery', 'Review'];
+  var STEPS = ['You', 'Contact', 'Outfits', 'Delivery', 'Review'];
   var st, view, bar;
 
   function fresh(){
@@ -48,7 +48,7 @@
     return s;
   }
   function tbdNote(t){
-    return t.unpricedQty ? '+ ' + t.unpricedQty + ' item' + (t.unpricedQty > 1 ? 's' : '') + ' (price to be confirmed)' : '';
+    return t.unpricedQty ? '+ ' + t.unpricedQty + ' outfit' + (t.unpricedQty > 1 ? 's' : '') + ' (price to be confirmed)' : '';
   }
 
   // ---------- mounting ----------
@@ -115,7 +115,7 @@
       '<div class="card">' +
       field('fullName', 'Full Name', st.fullName, 'type="text" autocomplete="name" maxlength="80"') +
       field('familyName', 'Family Name (Veetuperu)', st.familyName, 'type="text" maxlength="80"') +
-      '<fieldset style="border:0;padding:0;margin:0" id="f-ordering"><legend style="font-weight:700;margin-bottom:8px">Will you be ordering Perunnal procession items?</legend>' +
+      '<fieldset style="border:0;padding:0;margin:0" id="f-ordering"><legend style="font-weight:700;margin-bottom:8px">Will you be ordering Perunnal procession outfits?</legend>' +
       '<div class="choices">' +
       choice('ordering', 'yes', st.ordering === true, 'Yes, I would like to order') +
       choice('ordering', 'no', st.ordering === false, 'No, I will not be ordering') +
@@ -123,7 +123,7 @@
   }
 
   function stepItems(){
-    var html = '<h1>Choose your items</h1><p class="muted">Pick Yes for each item you want, then how many.</p>';
+    var html = '<h1>Choose your outfits</h1><p class="muted">Pick Yes for each outfit you want, then how many.</p>';
     activeItems().forEach(function(it){
       var s = selFor(it);
       var priceHtml = typeof it.price === 'number'
@@ -148,6 +148,7 @@
         }
         html += '</div>';
       }
+      if (it.note) html += '<p class="note">' + esc(it.note) + '</p>';
       html += '</div>';
     });
     html += '<div class="err" id="err-items" style="display:block"></div>' +
@@ -208,7 +209,7 @@
       '<div class="card"><table class="summary">' + rows +
       '<tr class="totalrow"><td>Total</td><td>' + totalText(t) + '</td></tr></table>' +
       (t.unpricedQty ? '<p class="notice warn" style="margin-top:10px">' + tbdNote(t) + '. We’ll tell you the amount once the vendor confirms it.</p>' : '') +
-      '<button class="linkbtn" type="button" data-goto="2">Change items</button></div>' +
+      '<button class="linkbtn" type="button" data-goto="2">Change outfits</button></div>' +
       '<div class="card"><dl class="kv">' +
       '<dt>Name</dt><dd>' + esc(st.fullName) + '</dd>' +
       '<dt>Veetuperu</dt><dd>' + esc(st.familyName) + '</dd>' +
@@ -306,7 +307,7 @@
       });
       if (sizedEmpty.length) ok = errText('items', 'Choose how many ' + sizedEmpty[0].name + 's in at least one size, or pick No.');
       else if (unanswered.length) ok = errText('items', 'Please answer Yes or No for ' + unanswered.map(function(i){ return i.name; }).join(', ') + '.');
-      else if (!lines.length) ok = errText('items', 'Please choose at least one item. (Not ordering? Go back and pick No.)');
+      else if (!lines.length) ok = errText('items', 'Please choose at least one outfit. (Not ordering? Go back and pick No.)');
     }
     if (st.step === 1) {
       st.phone = st.phone.trim(); st.email = st.email.trim();

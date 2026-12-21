@@ -173,6 +173,7 @@ input:focus, select:focus, textarea:focus{ border-color: var(--gold); outline: n
 .price{ font-weight: 700; color: var(--brown-2); white-space: nowrap; }
 .price.tbd{ color: var(--warn); }
 .item .desc{ color: var(--muted); font-size: 15px; margin: 2px 0 10px; }
+.item .note{ color: var(--muted); font-size: 15px; font-style: italic; margin: 12px 0 0; }
 .yn{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .yn .face{ min-height: 48px; align-items: center; }
 .qty-rows{ margin-top: 12px; }

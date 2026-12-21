@@ -38,7 +38,7 @@
     shippingNote: '',
     keralaDisclaimer: 'Members choosing Kerala shipping are responsible for arranging and paying for onward shipment to the USA. The committee will not handle US delivery for Kerala orders.',
     items: [
-      { id: 'saree', name: 'Saree', desc: 'With unstitched blouse piece', who: 'Ladies',
+      { id: 'saree', name: 'Saree', desc: '', note: 'Note: The saree comes with an unstitched blouse piece.', who: 'Ladies',
         price: 25, maxQty: 5, active: true, sizes: [] },
       { id: 'kurta', name: 'Kurta', desc: 'Choose how many in each size', who: 'Men',
         price: 25, maxQty: 5, active: true,
@@ -79,7 +79,15 @@
     if (!Array.isArray(s.items) || !s.items.length) s.items = clone(DEFAULTS.items);
     // Sizes are set in code, not in Settings: always use the current list.
     s.items.forEach(function(it){
-      DEFAULTS.items.forEach(function(d){ if (d.id === it.id) it.sizes = clone(d.sizes); });
+      DEFAULTS.items.forEach(function(d){
+        if (d.id !== it.id) return;
+        it.sizes = clone(d.sizes);
+        // Older saved settings had the blouse-piece line as the description; it is now a note under the quantity.
+        if (it.note === undefined) {
+          it.note = d.note || '';
+          if (/^with unstitched blouse piece\.?$/i.test((it.desc || '').trim())) it.desc = '';
+        }
+      });
     });
     return s;
   }

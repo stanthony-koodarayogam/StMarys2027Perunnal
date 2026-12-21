@@ -1,7 +1,7 @@
 // Small service worker: network first (so updates show right away), with a
 // cached copy of the app shell for when the signal drops. Firebase/Google
 // requests are never cached.
-var CACHE = 'ky-2027-v4';
+var CACHE = 'ky-2027-v5';
 var SHELL = [
   './', 'index.html', 'css/app.css',
   'js/config.js', 'js/install.js', 'js/order.js', 'js/admin.js', 'js/app.js',
