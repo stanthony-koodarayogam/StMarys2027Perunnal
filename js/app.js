@@ -78,6 +78,7 @@
       '</ul></div>' +
       '<div class="card"><h3>Full schedule</h3><p class="muted">Holy Qurbana times, celebrants, procession and cultural programs will be published here soon.</p></div>' +
       '<a class="card flat" style="display:block;text-decoration:none;color:inherit" href="#/prasudenthis"><b>Prasudenthis 2027</b><br><small class="muted">The families sponsoring this year’s feast ›</small></a>' +
+      '<a class="card flat" style="display:block;text-decoration:none;color:inherit" href="#/committees"><b>Committees</b><br><small class="muted">The teams organizing Perunnal 2027 ›</small></a>' +
       '<div class="card"><h3>Location</h3><p>' + esc(F.church) + '<br>' + esc(F.address) + '<br>' +
       '<a href="tel:' + F.parishPhone.replace(/\D/g, '') + '">' + esc(F.parishPhone) + '</a></p>' +
       '<a class="btn ghost block" href="' + map + '" target="_blank" rel="noopener">Open in Maps</a></div>';
@@ -148,6 +149,15 @@
     }).catch(function(err){ console.error(err); view.innerHTML = soon; });
   }
 
+  function committees(){
+    view.innerHTML = '<h1>Committees</h1>' +
+      '<div class="card" style="text-align:center"><div class="divider">✦</div>' +
+      '<p style="font-size:19px">The Perunnal 2027 committees are being formed.<br>Coming soon!</p>' +
+      '<p class="muted">Check back here for each committee and its members.</p>' +
+      '<div class="divider">✦</div></div>' +
+      '<a class="btn ghost block" href="#/perunnal">Back to Perunnal</a>';
+  }
+
   function more(){
     var contacts = (KY.settings.contacts || []).filter(function(c){ return c.name; });
     var mine = KY.order.myOrders();
@@ -189,11 +199,12 @@
       case 'dress-code': dressCode(); break;
       case 'perunnal': perunnal(); break;
       case 'prasudenthis': prasudenthis(); break;
+      case 'committees': committees(); break;
       case 'more': more(); break;
       case 'admin': KY.admin.mount(view); break;
       default: home();
     }
-    setNav(page === 'status' ? 'more' : page === 'prasudenthis' ? 'perunnal' : page);
+    setNav(page === 'status' ? 'more' : (page === 'prasudenthis' || page === 'committees') ? 'perunnal' : page);
     KY.install.refresh();
     window.scrollTo(0, 0);
   }
