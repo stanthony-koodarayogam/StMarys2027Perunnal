@@ -306,3 +306,11 @@ table.data th{ color: var(--muted); font-weight: 700; }
    the text notice (KY.recaptchaNote) is shown instead. */
 .grecaptcha-badge { visibility: hidden; }
 .recaptcha-note { font-size: 12px; text-align: center; margin: 12px 0 0; }
+
+/* Pledges (committee) */
+.pl-sum{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.pl-sum div{ background: var(--cream-2); border-radius: 12px; padding: 8px 10px; }
+.pl-sum small{ display: block; font-size: 13px; color: var(--muted); }
+.pl-sum b{ font-size: 18px; color: var(--brown); }
+.pras-filters.four{ grid-template-columns: repeat(4, 1fr); }
+.pras-filters.four button{ font-size: 14px; }

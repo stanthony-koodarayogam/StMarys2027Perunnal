@@ -29,7 +29,7 @@
     view.innerHTML = '<p class="muted" style="text-align:center;margin-top:40px">Loading…</p>';
     if (authUnsub) authUnsub();
     authUnsub = KY.auth.onAuthStateChanged(function(user){
-      if (!user || user.isAnonymous || !user.email) { me = null; stopOrders(); renderLogin(); return; }
+      if (!user || user.isAnonymous || !user.email) { me = null; stopOrders(); stopPledges(); renderLogin(); return; }
       KY.db.collection('allowedUsers').doc(user.email).get().then(function(snap){
         if (!snap.exists) { me = null; renderNoAccess(user.email); return; }
         var d = snap.data();
@@ -43,6 +43,7 @@
   function unmount(){
     if (authUnsub) { authUnsub(); authUnsub = null; }
     stopOrders();
+    stopPledges();
   }
   function renderLogin(){
     var standalone = KY.install.isInstalled();
@@ -77,8 +78,8 @@
     renderShell();
     unsub = KY.envRef.collection('orders').orderBy('createdAt', 'desc').onSnapshot(function(snap){
       orders = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
-      // The Prasudenthis tab doesn't use orders: don't redraw it (would drop unsaved changes).
-      if (tab === 'pras' && document.getElementById('prSave')) return;
+      // The Prasudenthis tab doesn't use orders: don't redraw it.
+      if (tab === 'pras') return;
       renderTab();
     }, function(err){
       console.error(err);
@@ -96,6 +97,7 @@
     if (can('pay')) tabs.push(['pras', 'Prasudenthis']);
     if (can('manage')) tabs.push(['settings', 'Settings']);
     if (me.owner) tabs.push(['people', 'Staff access']);
+    if (!tabs.some(function(t){ return t[0] === tab; })) tab = 'dash';   // e.g. after signing in as someone else
     view.innerHTML =
       '<div class="spread" style="margin-bottom:10px"><div><h1 style="margin:0">Committee</h1>' +
       '<small class="muted">' + esc(me.name) + ' · ' + roleName() + (KY.ENV === 'dev' ? ' · <b style="color:#C0392B">TEST DATA</b>' : '') + '</small></div>' +
@@ -549,60 +551,223 @@
   // ---------- Prasudenthis pledges (owner, manager, treasurer) ----------
   // One document, envs/{env}/prasudenthis/2027 = { people: [{ name, status: 'pledged' | 'paid' }] }.
   // It is public: the Prasudenthis page shows every name with Pledged or Paid.
+  // ---------- Prasudenthis pledges (treasurer, managers, owners) ----------
+  // Private records: envs/{env}/pledges/{id} = { name, amount, payments[] }.
+  // The public list (prasudenthis/2027) is rebuilt from them after every
+  // change and only says Pledged or Paid; amounts never leave these records.
+  var MAX_PAYMENTS = 8, PAY_METHODS = ['Zelle', 'Cash', 'Check'];
+  var plUnsub = null, pledges = null, plDefault = 400, plFilter = 'all', plQuery = '';
+  function stopPledges(){ if (plUnsub) { plUnsub(); plUnsub = null; } pledges = null; }
+  function received(p){ return (p.payments || []).reduce(function(s, x){ return s + (Number(x.amount) || 0); }, 0); }
+  function plState(p){
+    var r = received(p);
+    if (r > 0 && r + 0.005 >= (Number(p.amount) || 0)) return 'paid';
+    return r > 0 ? 'part' : 'none';
+  }
+  var PL_LABEL = { paid: 'Paid ✓', part: 'Partly paid', none: 'Not paid yet' };
+  function lastWord(n){ var w = n.trim().split(/\s+/); return (w[w.length - 1] + ' ' + n).toLowerCase(); }
+  function today(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function cents(v){ return Math.round(Number(v) * 100) / 100; }
+  function stamp(){ return { updatedBy: me.email, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }; }
+  function plRef(id){ return KY.envRef.collection('pledges').doc(id); }
+  var pubRef = function(){ return KY.envRef.collection('prasudenthis').doc('2027'); };
+
+  // Rebuild the public Pledged/Paid list from the private records.
+  function syncPublic(){
+    if (!pledges) return Promise.resolve();
+    var people = pledges.map(function(p){ return { name: p.name, status: plState(p) === 'paid' ? 'paid' : 'pledged' }; })
+      .sort(function(a, b){ return lastWord(a.name) < lastWord(b.name) ? -1 : 1; });
+    return pubRef().set({ people: people, updatedAt: firebase.firestore.FieldValue.serverTimestamp() })
+      .catch(function(e){ console.error(e); KY.toast('Saved, but the public list didn’t update (' + (e.code || 'error') + ')', 'bad'); });
+  }
+  function saved(msg){ return function(){ return syncPublic().then(function(){ KY.toast(msg); }); }; }
+  function failed(e){ console.error(e); KY.toast('Couldn’t save (' + (e.code || 'error') + ')', 'bad'); }
+
   function renderPras(body){
-    var ref = KY.envRef.collection('prasudenthis').doc('2027');
-    var people = null, dirty = false;
-    body.innerHTML = '<p class="muted">Loading…</p>';
-    ref.get().then(function(snap){
-      people = ((snap.exists && snap.data().people) || []).map(function(p){ return { name: p.name, status: p.status === 'paid' ? 'paid' : 'pledged' }; });
-      draw();
-    }).catch(function(err){ console.error(err); body.innerHTML = '<p class="err" style="display:block">Couldn’t load the list (' + esc(err.code || 'error') + ').</p>'; });
-    function draw(){
-      var paid = people.filter(function(p){ return p.status === 'paid'; }).length;
-      body.innerHTML = '<div class="card"><p class="muted" style="margin-top:0">Shown publicly on the Prasudenthis page with a <b>Pledged</b> or <b>Paid</b> label. Tap a label to switch it, then <b>Save</b>.</p>' +
-        '<div class="spread"><b>' + people.length + ' families</b><small class="muted">' + paid + ' paid · ' + (people.length - paid) + ' pledged</small></div>' +
-        '<label class="field" style="margin-top:10px"><span>Find a name</span><input type="search" id="prQ" autocomplete="off"></label>' +
-        '<ul class="list" id="prList">' + people.map(function(p, i){
-          return '<li data-i="' + i + '"><span>' + esc(p.name) + '</span><span class="row" style="gap:6px">' +
-            '<button type="button" class="pill' + (p.status === 'paid' ? ' ok' : '') + '" data-tog="' + i + '" style="border:0;cursor:pointer;min-height:36px">' + (p.status === 'paid' ? 'Paid ✓' : 'Pledged') + '</button>' +
-            '<button type="button" class="linkbtn" data-rm="' + i + '" aria-label="Remove ' + esc(p.name) + '" style="color:var(--bad)">✕</button></span></li>';
-        }).join('') + '</ul></div>' +
-        '<div class="card"><h3>Add a family</h3><label class="field"><span>Name</span><input type="text" id="prName" maxlength="80"></label>' +
-        '<button class="btn small ghost" type="button" id="prAdd">+ Add</button></div>' +
-        '<button class="btn block" type="button" id="prSave"' + (dirty ? '' : ' disabled') + '>' + (dirty ? 'Save changes' : 'Saved') + '</button><div style="height:20px"></div>';
-      var q = document.getElementById('prQ');
-      q.oninput = function(){
-        var t = q.value.trim().toLowerCase();
-        body.querySelectorAll('#prList li').forEach(function(li){ li.hidden = t && people[+li.dataset.i].name.toLowerCase().indexOf(t) < 0; });
-      };
-      body.querySelectorAll('[data-tog]').forEach(function(b){
-        b.onclick = function(){ var p = people[+b.dataset.tog]; p.status = p.status === 'paid' ? 'pledged' : 'paid'; dirty = true; keep(draw); };
+    if (pledges) return drawPledges(body);
+    body.innerHTML = '<p class="muted">Loading pledges…</p>';
+    KY.envRef.collection('pledgeSettings').doc('2027').get().then(function(s){
+      if (s.exists && typeof s.data().defaultAmount === 'number') plDefault = s.data().defaultAmount;
+    }).catch(function(){}).then(function(){
+      stopPledges();
+      plUnsub = KY.envRef.collection('pledges').onSnapshot(function(snap){
+        pledges = snap.docs.map(function(d){ var p = d.data(); p.id = d.id; p.payments = p.payments || []; return p; })
+          .sort(function(a, b){ return lastWord(a.name) < lastWord(b.name) ? -1 : 1; });
+        if (tab !== 'pras') return;
+        var b = document.getElementById('adminBody'); if (!b) return;
+        var sh = document.getElementById('plSheet'), openId = sh && !document.getElementById('sheet').hidden && sh.dataset.id;
+        keepScroll(function(){ drawPledges(b); });
+        if (openId) { var p = pledges.filter(function(x){ return x.id === openId; })[0]; if (p) openPledge(p, true); else KY.closeSheet(); }
+      }, function(err){ console.error(err); body.innerHTML = '<p class="notice bad">Couldn’t load pledges (' + esc(err.code || 'error') + ').</p>'; });
+    });
+  }
+  function keepScroll(fn){ var y = window.scrollY; fn(); window.scrollTo(0, y); }
+
+  function drawPledges(body){
+    if (!pledges.length) return drawSetup(body);
+    var tot = { pledged: 0, got: 0, paid: 0, part: 0, none: 0 };
+    pledges.forEach(function(p){ tot.pledged += Number(p.amount) || 0; tot.got += received(p); tot[plState(p)]++; });
+    var owed = pledges.reduce(function(s, p){ return s + Math.max(0, (Number(p.amount) || 0) - received(p)); }, 0);
+    var F = [['all', 'All', pledges.length], ['none', 'Not paid', tot.none], ['part', 'Partly', tot.part], ['paid', 'Paid', tot.paid]];
+    body.innerHTML =
+      '<div class="card"><div class="spread"><b>' + pledges.length + ' families</b><small class="muted">Private: not shown on the site</small></div>' +
+      '<div class="pl-sum">' +
+        '<div><small>Pledged</small><b>' + KY.money(tot.pledged) + '</b></div>' +
+        '<div><small>Received</small><b>' + KY.money(tot.got) + '</b></div>' +
+        '<div><small>Still due</small><b>' + KY.money(owed) + '</b></div></div></div>' +
+      '<div class="pras-filters four" role="group" aria-label="Show">' + F.map(function(f){
+        return '<button type="button" data-f="' + f[0] + '" aria-pressed="' + (plFilter === f[0]) + '">' + f[1] + '<small>' + f[2] + '</small></button>';
+      }).join('') + '</div>' +
+      '<label class="field" style="margin-top:10px"><span>Find a family</span><input type="search" id="plQ" autocomplete="off" value="' + esc(plQuery) + '"></label>' +
+      '<div id="plList"></div>' +
+      '<div class="card"><h3>Add a family</h3>' +
+        '<label class="field"><span>Name (shown publicly, “& Family” is added)</span><input type="text" id="plName" maxlength="80"></label>' +
+        '<label class="field"><span>Pledge ($)</span><input type="number" id="plAmt" inputmode="decimal" min="0" step="0.01" value="' + plDefault + '"></label>' +
+        '<button class="btn small ghost" type="button" id="plAdd">+ Add family</button></div>' +
+      '<details class="card"><summary><b>Pledge settings &amp; download</b></summary>' +
+        '<label class="field" style="margin-top:10px"><span>Usual pledge for new families ($)</span><input type="number" id="plDef" inputmode="decimal" min="0" step="0.01" value="' + plDefault + '"></label>' +
+        '<button class="btn small ghost" type="button" id="plDefSave">Save usual pledge</button>' +
+        '<p class="muted" style="margin-top:14px">Spreadsheet of every family with pledge, received, balance and each payment.</p>' +
+        '<button class="btn small ghost" type="button" id="plCsv">Download pledges (CSV)</button></details>' +
+      '<div style="height:20px"></div>';
+    drawPledgeList();
+    var q = document.getElementById('plQ');
+    q.oninput = function(){ plQuery = q.value; drawPledgeList(); };
+    body.querySelectorAll('[data-f]').forEach(function(b){
+      b.onclick = function(){ plFilter = b.dataset.f; body.querySelectorAll('[data-f]').forEach(function(x){ x.setAttribute('aria-pressed', x === b); }); drawPledgeList(); };
+    });
+    document.getElementById('plAdd').onclick = function(){
+      var n = document.getElementById('plName').value.trim().replace(/\s+/g, ' ').replace(/\s*&\s*family$/i, '');
+      var a = cents(document.getElementById('plAmt').value);
+      if (!n) { KY.toast('Enter a name', 'bad'); return; }
+      if (!(a >= 0 && a <= 10000)) { KY.toast('Enter a pledge between $0 and $10,000', 'bad'); return; }
+      if (pledges.some(function(p){ return p.name.toLowerCase() === n.toLowerCase(); }) && !confirm(n + ' is already on the list. Add again?')) return;
+      var ref = KY.envRef.collection('pledges').doc();
+      ref.set(Object.assign({ name: n, amount: a, payments: [] }, stamp())).then(saved(n + ' added ✓'), failed);
+    };
+    document.getElementById('plDefSave').onclick = function(){
+      var a = cents(document.getElementById('plDef').value);
+      if (!(a >= 0 && a <= 10000)) { KY.toast('Enter an amount between $0 and $10,000', 'bad'); return; }
+      KY.envRef.collection('pledgeSettings').doc('2027').set(Object.assign({ defaultAmount: a }, stamp()))
+        .then(function(){ plDefault = a; KY.toast('Saved. Existing families keep their own amount.'); }, failed);
+    };
+    document.getElementById('plCsv').onclick = function(){
+      var rows = [['Family', 'Pledged', 'Received', 'Balance', 'Status', 'Payments']];
+      pledges.forEach(function(p){
+        var r = received(p);
+        rows.push([p.name, p.amount, r, Math.max(0, p.amount - r), PL_LABEL[plState(p)].replace(' ✓', ''),
+          p.payments.map(function(x){ return x.date + ' ' + KY.money(x.amount) + ' ' + (x.method || 'method not recorded') + (x.receivedBy ? ' to ' + x.receivedBy : '') + (x.note ? ' (' + x.note + ')' : ''); }).join('; ')]);
       });
-      body.querySelectorAll('[data-rm]').forEach(function(b){
-        b.onclick = function(){ var p = people[+b.dataset.rm]; if (!confirm('Remove ' + p.name + ' from the list?')) return; people.splice(+b.dataset.rm, 1); dirty = true; keep(draw); };
-      });
-      document.getElementById('prAdd').onclick = function(){
-        var n = document.getElementById('prName').value.trim().replace(/\s+/g, ' ');
-        if (!n) return;
-        people.push({ name: n, status: 'pledged' }); dirty = true; draw();
-      };
-      document.getElementById('prSave').onclick = function(){
-        var btn = this; btn.disabled = true; btn.textContent = 'Saving…';
-        ref.set({ people: people, updatedBy: me.email, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }).then(function(){
-          dirty = false; KY.toast('Prasudenthis saved ✓'); keep(draw);
-        }).catch(function(err){
-          console.error(err); btn.disabled = false; btn.textContent = 'Save changes';
-          KY.toast('Couldn’t save (' + (err.code || 'error') + ')', 'bad');
+      download('pledges', rows);
+    };
+  }
+  function drawPledgeList(){
+    var el = document.getElementById('plList'); if (!el) return;
+    var t = plQuery.trim().toLowerCase();
+    var list = pledges.filter(function(p){ return (plFilter === 'all' || plState(p) === plFilter) && (!t || p.name.toLowerCase().indexOf(t) >= 0); });
+    el.innerHTML = list.length ? list.map(function(p){
+      var st = plState(p), r = received(p);
+      return '<button class="order-row" type="button" data-pl="' + esc(p.id) + '"><div class="top"><span>' + esc(p.name) + '</span>' +
+        '<span class="pill' + (st === 'paid' ? ' ok' : st === 'part' ? ' warn' : '') + '">' + PL_LABEL[st] + '</span></div>' +
+        '<div class="meta">' + KY.money(r) + ' of ' + KY.money(p.amount) + (p.payments.length ? ' · ' + p.payments.length + ' payment' + (p.payments.length > 1 ? 's' : '') : '') + '</div></button>';
+    }).join('') : '<p class="muted">No families match.</p>';
+    el.querySelectorAll('[data-pl]').forEach(function(b){
+      b.onclick = function(){ openPledge(pledges.filter(function(p){ return p.id === b.dataset.pl; })[0]); };
+    });
+  }
+
+  // First run: turn the public name list into private pledge records.
+  function drawSetup(body){
+    pubRef().get().then(function(snap){
+      var people = (snap.exists && snap.data().people) || [];
+      var paid = people.filter(function(p){ return p.status === 'paid'; });
+      body.innerHTML = '<div class="card"><h3>Set up pledge tracking</h3>' +
+        (people.length
+          ? '<p>This creates a private pledge record for each of the <b>' + people.length + ' families</b> on the Prasudenthis list.</p>' +
+            (paid.length ? '<p>' + paid.length + ' already marked Paid (' + esc(paid.map(function(p){ return p.name; }).join(', ')) + ') will get one payment of the full pledge, “recorded before pledge tracking”. You can fix the details afterwards.</p>' : '')
+          : '<p>No families on the list yet. Set the usual pledge, then add families one by one.</p>') +
+        '<label class="field"><span>Usual pledge per family ($)</span><input type="number" id="plSetAmt" inputmode="decimal" min="0" step="0.01" value="' + plDefault + '"></label>' +
+        '<button class="btn block" type="button" id="plSetup">' + (people.length ? 'Set up ' + people.length + ' families' : 'Start') + '</button></div>';
+      document.getElementById('plSetup').onclick = function(){
+        var a = cents(document.getElementById('plSetAmt').value), btn = this;
+        if (!(a >= 0 && a <= 10000)) { KY.toast('Enter an amount between $0 and $10,000', 'bad'); return; }
+        btn.disabled = true; btn.textContent = 'Setting up…';
+        var batches = [KY.db.batch()], n = 0;
+        batches[0].set(KY.envRef.collection('pledgeSettings').doc('2027'), Object.assign({ defaultAmount: a }, stamp()));
+        people.forEach(function(p){
+          if (++n % 400 === 0) batches.push(KY.db.batch());
+          var pays = p.status === 'paid' ? [{ id: payId(), amount: a, method: '', date: today(), receivedBy: '', note: 'Recorded before pledge tracking', by: me.name.slice(0, 60) }] : [];
+          batches[batches.length - 1].set(KY.envRef.collection('pledges').doc(), Object.assign({ name: p.name, amount: a, payments: a > 0 ? pays : [] }, stamp()));
+        });
+        Promise.all(batches.map(function(b){ return b.commit(); })).then(function(){ plDefault = a; KY.toast('Pledge tracking is set up ✓'); }, function(e){
+          failed(e); btn.disabled = false; btn.textContent = 'Try again';
         });
       };
+    }).catch(function(err){ body.innerHTML = '<p class="notice bad">Couldn’t load the list (' + esc(err.code || 'error') + ').</p>'; });
+  }
+  function payId(){ return Math.random().toString(36).slice(2, 12); }
+
+  function openPledge(p, refresh){
+    var r = received(p), due = Math.max(0, cents(p.amount - r)), st = plState(p);
+    var payees = (KY.settings.payees || []).map(function(x){ return x.name; }).filter(Boolean);
+    var html = '<div id="plSheet" data-id="' + esc(p.id) + '"><h2>' + esc(p.name) + ' &amp; Family</h2>' +
+      '<p><span class="pill' + (st === 'paid' ? ' ok' : st === 'part' ? ' warn' : '') + '">' + PL_LABEL[st] + '</span> ' +
+      '<b>' + KY.money(r) + '</b> received of ' + KY.money(p.amount) + (due ? ' · <b>' + KY.money(due) + ' still due</b>' : '') + '</p>' +
+      '<div class="card flat"><h3>Payments</h3>' +
+      (p.payments.length ? '<ul class="list">' + p.payments.map(function(x){
+        return '<li><span><b>' + KY.money(x.amount) + '</b> · ' + esc(x.method || 'method not recorded') + ' · ' + esc(x.date) +
+          (x.receivedBy ? '<br><small class="muted">Received by ' + esc(x.receivedBy) + '</small>' : '') +
+          (x.note ? '<br><small class="muted">' + esc(x.note) + '</small>' : '') +
+          '<br><small class="muted">Recorded by ' + esc(x.by || '') + '</small></span>' +
+          '<button type="button" class="linkbtn" data-rmpay="' + esc(x.id) + '" style="color:var(--bad)" aria-label="Remove this payment">✕</button></li>';
+      }).join('') + '</ul>' : '<p class="muted">No payments yet.</p>') + '</div>';
+    if (p.payments.length < MAX_PAYMENTS) {
+      html += '<div class="card flat"><h3>Add a payment</h3>' +
+        '<div class="grid2"><label class="field"><span>Amount ($)</span><input id="pyAmt" type="number" inputmode="decimal" min="0.01" step="0.01" value="' + (due || '') + '"></label>' +
+        '<label class="field"><span>Date</span><input id="pyDate" type="date" value="' + today() + '"></label></div>' +
+        '<div class="grid2"><label class="field"><span>Method</span><select id="pyMethod">' + opts(PAY_METHODS, 'Zelle') + '</select></label>' +
+        '<label class="field"><span>Received by</span><input id="pyBy" type="text" maxlength="60" list="pyByList" value="' + esc(me.name.slice(0, 60)) + '">' +
+        '<datalist id="pyByList">' + payees.map(function(n){ return '<option value="' + esc(n) + '">'; }).join('') + '</datalist></label></div>' +
+        '<label class="field"><span>Note (check number, etc.)</span><input id="pyNote" type="text" maxlength="200"></label>' +
+        '<button class="btn block" type="button" id="pyAdd">Add payment</button></div>';
+    } else {
+      html += '<p class="notice warn">This family has the most payments one record can hold (' + MAX_PAYMENTS + '). Remove one to add another.</p>';
     }
-    // Redraw without losing the search text or scroll position.
-    function keep(fn){
-      var q = document.getElementById('prQ'), t = q ? q.value : '', y = window.scrollY;
-      fn();
-      var q2 = document.getElementById('prQ'); if (q2 && t) { q2.value = t; q2.oninput(); }
-      window.scrollTo(0, y);
-    }
+    html += '<details class="card flat"><summary><b>Edit name or pledge</b></summary>' +
+      '<label class="field" style="margin-top:10px"><span>Name (shown publicly)</span><input id="edName" type="text" maxlength="80" value="' + esc(p.name) + '"></label>' +
+      '<label class="field"><span>Pledge ($)</span><input id="edAmt" type="number" inputmode="decimal" min="0" step="0.01" value="' + p.amount + '"></label>' +
+      '<p class="muted">Use this if a family pledged more or less than usual.</p>' +
+      '<button class="btn small ghost" type="button" id="edSave">Save</button> ' +
+      '<button class="btn small ghost" type="button" id="edDel" style="color:var(--bad)">Remove family</button></details></div>';
+    if (refresh) document.getElementById('sheetBody').innerHTML = html; else KY.openSheet(html);
+
+    var add = document.getElementById('pyAdd');
+    if (add) add.onclick = function(){
+      var a = cents(val('pyAmt')), d = val('pyDate');
+      if (!(a > 0 && a <= 10000)) { KY.toast('Enter the amount received', 'bad'); return; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) { KY.toast('Pick the date it was received', 'bad'); return; }
+      add.disabled = true; add.textContent = 'Saving…';
+      var pay = { id: payId(), amount: a, method: val('pyMethod'), date: d, receivedBy: val('pyBy').trim().slice(0, 60), note: val('pyNote').trim().slice(0, 200), by: me.name.slice(0, 60) };
+      plRef(p.id).update(Object.assign({ payments: firebase.firestore.FieldValue.arrayUnion(pay) }, stamp()))
+        .then(saved('Payment recorded ✓'), function(e){ failed(e); add.disabled = false; add.textContent = 'Add payment'; });
+    };
+    document.querySelectorAll('[data-rmpay]').forEach(function(b){
+      b.onclick = function(){
+        var x = p.payments.filter(function(y){ return y.id === b.dataset.rmpay; })[0];
+        if (!x || !confirm('Remove the ' + KY.money(x.amount) + ' payment from ' + x.date + '?')) return;
+        plRef(p.id).update(Object.assign({ payments: firebase.firestore.FieldValue.arrayRemove(x) }, stamp())).then(saved('Payment removed'), failed);
+      };
+    });
+    document.getElementById('edSave').onclick = function(){
+      var n = val('edName').trim().replace(/\s+/g, ' ').replace(/\s*&\s*family$/i, ''), a = cents(val('edAmt'));
+      if (!n) { KY.toast('Enter a name', 'bad'); return; }
+      if (!(a >= 0 && a <= 10000)) { KY.toast('Enter a pledge between $0 and $10,000', 'bad'); return; }
+      plRef(p.id).update(Object.assign({ name: n, amount: a }, stamp())).then(saved('Saved ✓'), failed);
+    };
+    document.getElementById('edDel').onclick = function(){
+      if (!confirm('Remove ' + p.name + ' from the Prasudenthis list' + (p.payments.length ? ' and delete their ' + p.payments.length + ' payment record(s)' : '') + '? This can’t be undone.')) return;
+      plRef(p.id).delete().then(function(){ KY.closeSheet(); return saved(p.name + ' removed')(); }, failed);
+    };
   }
 
   // ---------- staff access (owner) ----------

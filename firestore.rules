@@ -68,16 +68,58 @@ service cloud.firestore {
       }
 
       // ---------- Prasudenthis (public list with pledge status) ----------
+      // Public, so no editor email is stored here (the pledge records keep who did what).
       function validPras(d) {
-        return d.keys().hasOnly(['people', 'updatedAt', 'updatedBy'])
+        return d.keys().hasOnly(['people', 'updatedAt'])
           && d.people is list && d.people.size() <= 300
-          && d.updatedBy == request.auth.token.email && d.updatedAt == request.time;
+          && d.updatedAt == request.time;
       }
       match /prasudenthis/{docId} {
         allow get: if okEnv();
         allow list: if false;
         allow create, update: if okEnv() && docId == '2027'
           && hasRole('outfits', ['manager', 'treasurer']) && validPras(request.resource.data);
+        allow delete: if false;
+      }
+
+      // ---------- pledges (private: one record per Prasudenthi family) ----------
+      // Amounts and payments are seen only by treasurers, managers and owners.
+      // The public list above only ever shows each name as Pledged or Paid.
+      function pledgeStaff() { return hasRole('outfits', ['manager', 'treasurer']); }
+      function dollars(v) { return (v is int || v is float) && v >= 0 && v <= 10000; }
+      // Kept lean: rules stop after 1,000 checks per write.
+      function okPay(p) {
+        return p.amount is number && p.amount > 0 && p.amount <= 10000
+          && p.method in ['Zelle', 'Cash', 'Check', '']
+          && p.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && p.id.size() <= 20 && p.receivedBy.size() <= 60 && p.note.size() <= 200 && p.by.size() <= 60;
+      }
+      // At most 8 payments per family (9 is the most the 1,000-check limit allows).
+      function okPays(ps) {
+        return ps.size() <= 8 && (ps.size() < 1 || okPay(ps[0])) && (ps.size() < 2 || okPay(ps[1]))
+          && (ps.size() < 3 || okPay(ps[2])) && (ps.size() < 4 || okPay(ps[3]))
+          && (ps.size() < 5 || okPay(ps[4])) && (ps.size() < 6 || okPay(ps[5]))
+          && (ps.size() < 7 || okPay(ps[6])) && (ps.size() < 8 || okPay(ps[7]));
+      }
+      function validPledge(d) {
+        return d.keys().hasOnly(['name', 'amount', 'payments', 'updatedBy', 'updatedAt'])
+          && str(d.name, 1, 80) && dollars(d.amount)
+          && d.payments is list && okPays(d.payments)
+          && d.updatedBy == request.auth.token.email && d.updatedAt == request.time;
+      }
+      match /pledges/{familyId} {
+        allow read: if okEnv() && pledgeStaff();
+        allow create, update: if okEnv() && familyId.matches('[A-Za-z0-9]{1,40}')
+          && pledgeStaff() && validPledge(request.resource.data);
+        allow delete: if okEnv() && pledgeStaff();
+      }
+      match /pledgeSettings/{docId} {
+        allow read: if okEnv() && pledgeStaff();
+        allow create, update: if okEnv() && docId == '2027' && pledgeStaff()
+          && request.resource.data.keys().hasOnly(['defaultAmount', 'updatedBy', 'updatedAt'])
+          && dollars(request.resource.data.defaultAmount)
+          && request.resource.data.updatedBy == request.auth.token.email
+          && request.resource.data.updatedAt == request.time;
         allow delete: if false;
       }
 

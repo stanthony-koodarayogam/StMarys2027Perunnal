@@ -219,7 +219,7 @@ test('owners cannot be demoted, removed or created from the site', async () => {
 
 // ---------- Prasudenthis list ----------
 test('anyone can read the Prasudenthis list; only treasurers, managers and owners change it', async () => {
-  const list = (email) => ({ people: [{ name: 'Sample Family', status: 'pledged' }], updatedBy: email, updatedAt: ts() });
+  const list = () => ({ people: [{ name: 'Sample Family', status: 'pledged' }], updatedAt: ts() });
   await assertSucceeds(env.unauthenticatedContext().firestore().doc('envs/live/prasudenthis/2027').get());
   await assertFails(env.unauthenticatedContext().firestore().collection('envs/live/prasudenthis').get());
   await assertFails(anonDb().doc('envs/live/prasudenthis/2027').set(list('anon@example.com')));
@@ -228,8 +228,8 @@ test('anyone can read the Prasudenthis list; only treasurers, managers and owner
   await assertSucceeds(staffDb('treasurer@example.com').doc('envs/live/prasudenthis/2027').set(list('treasurer@example.com')));
   await assertSucceeds(staffDb('manager@example.com').doc('envs/live/prasudenthis/2027').set(list('manager@example.com')));
   await assertSucceeds(staffDb('owner@example.com').doc('envs/live/prasudenthis/2027').set(list('owner@example.com')));
-  // Must be signed by the editor, only the 2027 document, no extra fields, never deleted.
-  await assertFails(staffDb('treasurer@example.com').doc('envs/live/prasudenthis/2027').set(list('someone@example.com')));
+  // Only the 2027 document, no extra fields (no editor email: it's public), never deleted.
+  await assertFails(staffDb('treasurer@example.com').doc('envs/live/prasudenthis/2027').set({ ...list(), updatedBy: 'treasurer@example.com' }));
   await assertFails(staffDb('owner@example.com').doc('envs/live/prasudenthis/2028').set(list('owner@example.com')));
   await assertFails(staffDb('owner@example.com').doc('envs/live/prasudenthis/2027').set({ ...list('owner@example.com'), extra: 1 }));
   await assertFails(staffDb('owner@example.com').doc('envs/live/prasudenthis/2027').delete());
@@ -269,4 +269,55 @@ test('Kerala addresses have fixed fields with length limits', async () => {
   await assertFails(placeOrder(anonDb(), 'r2', ord({ ...k, address: 'A'.repeat(5000) }, 2)));
   await assertFails(placeOrder(anonDb(), 'r3', ord({ ...k, notes: 'spam' }, 3)));
   await assertFails(placeOrder(anonDb(), 'r4', ord({ ...k, pin: '12' }, 4)));
+});
+
+// ---------- pledges (private) ----------
+const pay = (extra = {}) => ({ id: 'p' + Math.random().toString(36).slice(2, 8), amount: 200, method: 'Zelle',
+  date: '2027-04-01', receivedBy: 'Treasurer', note: '', by: 'Treasurer', ...extra });
+const pledge = (email, extra = {}) => ({ name: 'Sample Family', amount: 400, payments: [], updatedBy: email, updatedAt: ts(), ...extra });
+test('only treasurers, managers and owners can see or change pledges', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc('envs/live/pledges/fam1').set({ name: 'Seeded', amount: 400, payments: [], updatedBy: 'x', updatedAt: new Date() });
+  });
+  for (const who of ['treasurer@example.com', 'manager@example.com', 'owner@example.com']) {
+    const db = staffDb(who);
+    await assertSucceeds(db.collection('envs/live/pledges').get());
+    await assertSucceeds(db.doc('envs/live/pledges/fam2').set(pledge(who, { payments: [pay()] })));
+    await assertSucceeds(db.doc('envs/live/pledgeSettings/2027').set({ defaultAmount: 400, updatedBy: who, updatedAt: ts() }));
+  }
+  for (const db of [staffDb('viewer@example.com'), staffDb('dist@example.com'), anonDb(), env.unauthenticatedContext().firestore()]) {
+    await assertFails(db.doc('envs/live/pledges/fam1').get());
+    await assertFails(db.collection('envs/live/pledges').get());
+    await assertFails(db.doc('envs/live/pledgeSettings/2027').get());
+    await assertFails(db.doc('envs/live/pledges/fam3').set(pledge('viewer@example.com')));
+    await assertFails(db.doc('envs/live/pledges/fam1').delete());
+  }
+  await assertSucceeds(staffDb('treasurer@example.com').doc('envs/live/pledges/fam1').delete());
+});
+test('pledge records have fixed fields and sane payments', async () => {
+  const t = staffDb('treasurer@example.com'), me = 'treasurer@example.com';
+  const set = (id, d) => t.doc('envs/live/pledges/' + id).set(d);
+  // Up to 8 payments, each Zelle/Cash/Check (or not recorded), with long text fields.
+  await assertSucceeds(set('a1', pledge(me, { name: 'N'.repeat(80), payments: Array.from({ length: 8 }, (_, i) =>
+    pay({ method: ['Zelle', 'Cash', 'Check', ''][i % 4], note: 'n'.repeat(200), receivedBy: 'r'.repeat(60), by: 'b'.repeat(60) })) })));
+  await assertFails(set('a2', pledge(me, { payments: Array.from({ length: 9 }, () => pay()) })));
+  await assertFails(set('a10', pledge(me, { payments: [pay({ note: 'n'.repeat(201) })] })));
+  // Adding a payment to an existing record (how the dashboard saves) works.
+  await assertSucceeds(t.doc('envs/live/pledges/a1').update({ payments: firebase.firestore.FieldValue.arrayRemove(), updatedBy: me, updatedAt: ts() }));
+  await assertFails(set('a3', pledge(me, { payments: [pay({ amount: -5 })] })));
+  await assertFails(set('a4', pledge(me, { payments: [pay({ amount: 0 })] })));
+  await assertFails(set('a5', pledge(me, { payments: [pay({ method: 'Bitcoin' })] })));
+  await assertFails(set('a6', pledge(me, { payments: [pay({ date: 'April 1' })] })));
+  await assertFails(set('a7', pledge(me, { amount: 'lots' })));
+  await assertFails(set('a8', pledge(me, { name: '' })));
+  await assertFails(set('a9', pledge(me, { secret: 1 })));
+  await assertFails(set('b1', pledge('someone@example.com')));                     // must be signed by the editor
+  await assertFails(set('bad id!', pledge(me)));
+  await assertFails(t.doc('envs/live/pledgeSettings/2028').set({ defaultAmount: 400, updatedBy: me, updatedAt: ts() }));
+  await assertFails(t.doc('envs/live/pledgeSettings/2027').set({ defaultAmount: -1, updatedBy: me, updatedAt: ts() }));
+  // Setting up all families at once (one batch) works.
+  const batch = t.batch();
+  for (let i = 0; i < 120; i++) batch.set(t.doc('envs/live/pledges/setup' + i), pledge(me, { name: 'Family ' + i }));
+  batch.set(t.doc('envs/live/pledgeSettings/2027'), { defaultAmount: 400, updatedBy: me, updatedAt: ts() });
+  await assertSucceeds(batch.commit());
 });

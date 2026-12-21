@@ -166,7 +166,7 @@
   }
   function money(n){
     n = Number(n) || 0;
-    return '$' + (n % 1 ? n.toFixed(2) : String(n));
+    return '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
   }
   function lineText(l, s){
     var it = itemById(l.item, s);
