@@ -10,6 +10,7 @@ import firebase from 'firebase/compat/app';
 
 const STAFF = {
   'owner@example.com':    { name: 'Owner', owner: true, access: {} },
+  'owner2@example.com':   { name: 'Second owner', owner: true, access: {} },
   'manager@example.com':  { name: 'Manager', access: { outfits: 'manager' } },
   'treasurer@example.com':{ name: 'Treasurer', access: { outfits: 'treasurer' } },
   'dist@example.com':     { name: 'Distribution', access: { outfits: 'distribution' } },
@@ -202,4 +203,16 @@ test('staff read their own record; only owners manage others', async () => {
   await assertSucceeds(staffDb('owner@example.com').doc('allowedUsers/new@example.com').set({ name: 'New', access: { outfits: 'viewer' } }));
   await assertFails(staffDb('owner@example.com').doc('allowedUsers/owner@example.com').delete());
   await assertFails(anonDb().doc('allowedUsers/anon@example.com').set({ owner: true }));
+});
+
+test('owners cannot be demoted, removed or created from the site', async () => {
+  const own = staffDb('owner@example.com');
+  await assertFails(own.doc('allowedUsers/owner2@example.com').set({ name: 'Second owner', access: { outfits: 'viewer' } }));
+  await assertFails(own.doc('allowedUsers/owner2@example.com').update({ owner: false }));
+  await assertFails(own.doc('allowedUsers/owner2@example.com').delete());
+  await assertFails(own.doc('allowedUsers/new2@example.com').set({ name: 'New', owner: true, access: {} }));
+  await assertFails(own.doc('allowedUsers/manager@example.com').set({ name: 'Manager', owner: true, access: { outfits: 'manager' } }));
+  // Changing a non-owner's role and removing them still work.
+  await assertSucceeds(own.doc('allowedUsers/manager@example.com').set({ name: 'Manager', access: { outfits: 'viewer' } }));
+  await assertSucceeds(own.doc('allowedUsers/dist@example.com').delete());
 });

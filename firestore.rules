@@ -32,7 +32,14 @@ service cloud.firestore {
       allow get: if verifiedEmail() && (email == request.auth.token.email || isOwner());
       allow list: if isOwner();
       // Owners manage staff but cannot edit their own record (no accidental lock-out).
-      allow create, update, delete: if isOwner() && email != request.auth.token.email;
+      // Owner records are managed only in the Firebase console: the site can't create,
+      // change or remove an owner (re-adding an owner's email would demote them).
+      allow create: if isOwner() && email != request.auth.token.email
+        && !('owner' in request.resource.data);
+      allow update: if isOwner() && email != request.auth.token.email
+        && resource.data.get('owner', false) != true && !('owner' in request.resource.data);
+      allow delete: if isOwner() && email != request.auth.token.email
+        && resource.data.get('owner', false) != true;
     }
 
     match /envs/{env} {

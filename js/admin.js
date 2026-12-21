@@ -551,9 +551,11 @@
       '<label class="field"><span>Role</span><select id="pRole">' + ROLES.map(function(r){ return '<option value="' + r[0] + '">' + r[1] + '</option>'; }).join('') + '</select></label>' +
       '<button class="btn block" type="button" id="pAdd">Give access</button></div>' +
       '<div class="card"><h3>People with access</h3><div id="pList"><p class="muted">Loading…</p></div></div>';
+    var ownerEmails = [];
     var load = function(){
       KY.db.collection('allowedUsers').get().then(function(snap){
         var rows = snap.docs.map(function(d){ var x = d.data(); x.email = d.id; return x; });
+        ownerEmails = rows.filter(function(r){ return r.owner === true; }).map(function(r){ return r.email; });
         document.getElementById('pList').innerHTML = '<ul class="list">' + rows.map(function(r){
           var role = r.owner ? 'Owner' : ((r.access && r.access.outfits) || 'none');
           return '<li><span><b>' + esc(r.name || r.email) + '</b><br><small class="muted">' + esc(r.email) + ' · ' + esc(role) + '</small></span>' +
@@ -571,9 +573,10 @@
       var email = document.getElementById('pEmail').value.trim().toLowerCase();
       var name = document.getElementById('pName').value.trim();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { KY.toast('Enter a valid email', 'bad'); return; }
+      if (email === me.email || ownerEmails.indexOf(email) >= 0) { KY.toast(email === me.email ? 'You can’t change your own access.' : 'That person is an owner. Owners are managed in Firebase.', 'bad'); return; }
       KY.db.collection('allowedUsers').doc(email).set({ name: name || email, access: { outfits: document.getElementById('pRole').value } })
         .then(function(){ KY.toast('Access given ✓'); document.getElementById('pEmail').value = ''; document.getElementById('pName').value = ''; load(); },
-              function(err){ console.error(err); KY.toast('Couldn’t add (' + err.code + ')', 'bad'); });
+              function(err){ console.error(err); KY.toast(err.code === 'permission-denied' ? 'Couldn’t add: owners and your own access can’t be changed here.' : 'Couldn’t add (' + err.code + ')', 'bad'); });
     };
     load();
   }
