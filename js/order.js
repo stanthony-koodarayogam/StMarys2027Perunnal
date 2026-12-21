@@ -4,9 +4,9 @@
 (function(){
   'use strict';
   var KY = window.KY, esc = KY.esc;
-  var DRAFT_KEY = 'ky-order-draft';
+  var DRAFT_KEY = 'ky-order-draft-2';
   var MINE_KEY = 'ky-my-orders';
-  var STEPS = ['You', 'Items', 'Contact', 'Delivery', 'Review'];
+  var STEPS = ['You', 'Contact', 'Items', 'Delivery', 'Review'];
   var st, view, bar;
 
   function fresh(){
@@ -92,7 +92,7 @@
     var shown = st.ordering === false ? 1 : STEPS.length;
     for (var i = 0; i < shown; i++) html += '<i class="' + (i < st.step ? 'done' : i === st.step ? 'now' : '') + '"></i>';
     html += '</div><div class="step-label">Step ' + (st.step + 1) + ' of ' + shown + ' · ' + STEPS[st.step] + '</div>';
-    html += [stepYou, stepItems, stepContact, stepDelivery, stepReview][st.step]();
+    html += [stepYou, stepContact, stepItems, stepDelivery, stepReview][st.step]();
     view.innerHTML = html;
     wire();
     renderBar();
@@ -208,7 +208,7 @@
       '<div class="card"><table class="summary">' + rows +
       '<tr class="totalrow"><td>Total</td><td>' + totalText(t) + '</td></tr></table>' +
       (t.unpricedQty ? '<p class="notice warn" style="margin-top:10px">' + tbdNote(t) + '. We’ll tell you the amount once the vendor confirms it.</p>' : '') +
-      '<button class="linkbtn" type="button" data-goto="1">Change items</button></div>' +
+      '<button class="linkbtn" type="button" data-goto="2">Change items</button></div>' +
       '<div class="card"><dl class="kv">' +
       '<dt>Name</dt><dd>' + esc(st.fullName) + '</dd>' +
       '<dt>Veetuperu</dt><dd>' + esc(st.familyName) + '</dd>' +
@@ -218,7 +218,7 @@
         ? 'Kerala: ' + esc([k.firstName + ' ' + k.lastName, k.address, k.apt, k.city, k.state, k.pin, k.phone].filter(Boolean).join(', '))
         : 'USA') + '</dd></dl>' +
       '<div class="row wrap" style="margin-top:8px"><button class="linkbtn" type="button" data-goto="0">Edit name</button>' +
-      '<button class="linkbtn" type="button" data-goto="2">Edit contact</button>' +
+      '<button class="linkbtn" type="button" data-goto="1">Edit contact</button>' +
       '<button class="linkbtn" type="button" data-goto="3">Edit delivery</button></div></div>';
   }
 
@@ -227,7 +227,7 @@
     var b = ensureBar();
     var lines = buildLines(), t = KY.orderTotal(lines);
     var last = st.step === 4 || (st.step === 0 && st.ordering === false);
-    var showTotal = st.step >= 1 && st.ordering !== false;
+    var showTotal = st.step >= 2 && st.ordering !== false;
     b.innerHTML = '<div class="inner">' +
       (st.step > 0 ? '<button class="btn ghost small" type="button" id="backBtn" aria-label="Back">‹ Back</button>' : '') +
       '<div class="total">' + (showTotal ? '<small class="muted">Total</small><b>' + totalText(t) + '</b>' +
@@ -297,7 +297,7 @@
       if (!st.familyName) ok = bad('familyName', 'Please enter your family name (Veetuperu).');
       if (st.ordering === null) ok = errText('ordering', 'Please choose Yes or No.');
     }
-    if (st.step === 1) {
+    if (st.step === 2) {
       var unanswered = activeItems().filter(function(it){ return selFor(it).on === null; });
       var lines = buildLines();
       var sizedEmpty = activeItems().filter(function(it){
@@ -308,7 +308,7 @@
       else if (unanswered.length) ok = errText('items', 'Please answer Yes or No for ' + unanswered.map(function(i){ return i.name; }).join(', ') + '.');
       else if (!lines.length) ok = errText('items', 'Please choose at least one item. (Not ordering? Go back and pick No.)');
     }
-    if (st.step === 2) {
+    if (st.step === 1) {
       st.phone = st.phone.trim(); st.email = st.email.trim();
       if (st.phone.replace(/\D/g, '').length < 7) ok = bad('phone', 'Please enter a phone number.');
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(st.email)) ok = bad('email', 'Please enter a valid email address.');
@@ -447,7 +447,8 @@
       '<div class="codebox">' + KY.prettyCode(r.code) + '</div>' +
       '<div class="grid2" style="margin-top:10px"><a class="btn gold" href="' + wa + '" target="_blank" rel="noopener">Save to WhatsApp</a>' +
       '<button class="btn ghost" type="button" data-copy="' + esc(url) + '" data-label="Link copied">Copy link</button></div>' +
-      '<p class="muted" style="margin-top:10px">A copy is being emailed to <b>' + esc(r.email) + '</b> (check your spam folder too).</p>' +
+      '<p class="muted" style="margin-top:10px">A copy is being emailed to <b>' + esc(r.email) + '</b>. It should arrive within about 10 minutes.</p>' +
+      '<p class="notice info"><b>Don’t see it?</b> Check your <b>Junk</b> or <b>Spam</b> folder (and Gmail’s Promotions tab). If it’s there, mark it <b>Not junk</b> so future emails from us reach your inbox.</p>' +
       '<a class="btn ghost block" href="#/status/' + r.code + '">View my order status</a></div>' +
       '<div class="card flat" data-install-wrap><h3>Keep this site handy</h3><p>Add it to your Home Screen to check your order and the Perunnal schedule in one tap.</p>' +
       '<button class="btn block" type="button" data-install>Add to Home Screen</button></div>';

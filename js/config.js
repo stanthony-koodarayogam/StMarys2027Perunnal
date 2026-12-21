@@ -45,7 +45,7 @@
         sizes: [
           { id: 'S', label: 'Small (36)' }, { id: 'M', label: 'Medium (38)' },
           { id: 'L', label: 'Large (40)' }, { id: 'XL', label: 'Extra Large (42)' },
-          { id: 'XXL', label: 'XXL (44)' }
+          { id: 'XXL', label: 'XXL (44)' }, { id: 'XXXL', label: '3XL (46)' }
         ] },
       { id: 'shawl', name: 'Brown Shawl / Dhawani', desc: 'For teen girls (13+), worn with your own cream skirt and blouse',
         who: 'Teen girls', price: null, maxQty: 5, active: true, sizes: [] }
@@ -77,6 +77,10 @@
     var s = clone(DEFAULTS);
     Object.keys(data || {}).forEach(function(k){ s[k] = data[k]; });
     if (!Array.isArray(s.items) || !s.items.length) s.items = clone(DEFAULTS.items);
+    // Sizes are set in code, not in Settings: always use the current list.
+    s.items.forEach(function(it){
+      DEFAULTS.items.forEach(function(d){ if (d.id === it.id) it.sizes = clone(d.sizes); });
+    });
     return s;
   }
   function loadSettings(){

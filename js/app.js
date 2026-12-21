@@ -47,7 +47,7 @@
   function dressCode(){
     var groups = [
       { who: 'Ladies', title: 'Saree', text: 'Matching procession saree with unstitched blouse piece. Order it through the Koodarayogam.', order: true },
-      { who: 'Men', title: 'Kurta', text: 'Matching procession kurta (sizes Small 36 – XXL 44). Order it through the Koodarayogam.', order: true },
+      { who: 'Men', title: 'Kurta', text: 'Matching procession kurta (sizes Small 36 – 3XL 46). Order it through the Koodarayogam.', order: true },
       { who: 'Teen girls (13 and above)', title: 'Brown Shawl / Dhawani', text: 'Buy only the brown shawl / dhawani from the Koodarayogam dress coordinators, and wear it with your own cream skirt and blouse.', order: true },
       { who: 'Teen boys (13 and above)', title: 'Cream & brown', text: 'Cream and brown combination: any outfit of your choice.' },
       { who: 'Girls & boys (12 and under)', title: 'Cream & brown', text: 'Cream and brown combination: any outfit of your choice.' }
