@@ -80,7 +80,7 @@
       '<h1>Order outfits</h1>' +
       '<div class="card"><p class="notice ' + (past ? 'warn' : 'info') + '">' +
       (past ? 'Ordering closed on ' + esc(KY.fmtDate(d)) + '.' : 'Ordering opens soon. Please check back, or watch for the announcement on WhatsApp.') +
-      '</p><p>Already ordered? Check your payment and delivery status with your order code.</p>' +
+      '</p><p>Already ordered? Check your payment and delivery status.</p>' +
       '<a class="btn ghost block" href="#/status">Check my order</a></div>' +
       '<div class="card flat"><h3>What we’re wearing</h3><p>See the dress code for ladies, men, teens and children.</p>' +
       '<a class="btn block" href="#/dress-code">View the Dress Code</a></div>';
@@ -465,14 +465,22 @@
     unmount();
     code = KY.cleanCode(code);
     if (!code) {
-      var mine = myOrders();
-      el.innerHTML = '<h1>Check my order</h1><div class="card">' +
+      var mine = myOrders(), open = KY.ordersAreOpen();
+      el.innerHTML = '<h1>My order</h1>' +
+        (mine.length
+          ? '<div class="card"><h3>Orders from this phone</h3><ul class="list">' + mine.map(function(o){
+              return '<li><span>' + esc(o.name) + '<br><small class="muted">' + KY.prettyCode(o.code) + '</small></span><a class="btn small" href="#/status/' + o.code + '">Open</a></li>';
+            }).join('') + '</ul>' + (open ? '<a class="btn ghost block" href="#/order" style="margin-top:12px">Place another order</a>' : '') + '</div>'
+          : '<div class="card"><h3>No orders from this phone yet</h3>' +
+            (open
+              ? '<p>Place your order first. When you submit, you get your order link right away, and a copy is emailed to you.</p><a class="btn block" href="#/order">Order now</a>'
+              : '<p>Ordering opens soon. Watch for the announcement on WhatsApp.</p>') +
+            '</div>') +
+        '<div class="card flat"><h3>Ordered on another phone?</h3>' +
+        '<p class="muted">Open the link in your confirmation email, or type the order code from it.</p>' +
         '<label class="field" id="f-code"><span>Order code</span><input id="code" type="text" autocapitalize="characters" autocomplete="off" placeholder="e.g. ABCD-EFGH-JKMN"><div class="err"></div></label>' +
-        '<button class="btn block" type="button" id="lookBtn">Show my order</button></div>' +
-        (mine.length ? '<div class="card"><h3>Orders from this phone</h3><ul class="list">' + mine.map(function(o){
-          return '<li><span>' + esc(o.name) + '<br><small class="muted">' + KY.prettyCode(o.code) + '</small></span><a class="btn small ghost" href="#/status/' + o.code + '">Open</a></li>';
-        }).join('') + '</ul></div>' : '') +
-        '<p class="muted">Lost your code? Contact the committee (see More → Contacts).</p>';
+        '<button class="btn ghost block" type="button" id="lookBtn">Show my order</button></div>' +
+        '<p class="muted">Can’t find it? Contact the committee (see More → Contacts).</p>';
       var go2 = function(){
         var c = KY.cleanCode(document.getElementById('code').value);
         if (c.length < 10) { document.getElementById('f-code').classList.add('invalid'); document.querySelector('#f-code .err').textContent = 'Please enter the full code.'; return; }

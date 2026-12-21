@@ -1,6 +1,8 @@
 /* St. Anthony Koodarayogam · Perunnal 2027
    Cream / brown / gold, taken from the Dress Code poster. Phone first:
    everything is laid out for a ~375px screen, then widened. */
+/* The hidden attribute must win over display:flex rules (e.g. .list li). */
+[hidden]{ display: none !important; }
 :root{
   --cream: #FBF6EC;
   --cream-2: #F4EAD6;
