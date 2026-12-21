@@ -110,6 +110,7 @@ body.admin-mode{ padding-bottom: 24px; }
 .list li{ padding: 12px 0; border-top: 1px solid var(--line); display: flex; gap: 12px; align-items: center; justify-content: space-between; }
 .list li:first-child{ border-top: 0; }
 .pill{ display: inline-block; font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--cream-2); color: var(--brown-2); white-space: nowrap; }
+.pras-list li{ padding: 10px 0; }
 .pill.ok{ background: var(--ok-bg); color: var(--ok); }
 .pill.warn{ background: var(--warn-bg); color: var(--warn); }
 .pill.bad{ background: var(--bad-bg); color: var(--bad); }

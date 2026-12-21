@@ -77,6 +77,8 @@
     renderShell();
     unsub = KY.envRef.collection('orders').orderBy('createdAt', 'desc').onSnapshot(function(snap){
       orders = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
+      // The Prasudenthis tab doesn't use orders: don't redraw it (would drop unsaved changes).
+      if (tab === 'pras' && document.getElementById('prSave')) return;
       renderTab();
     }, function(err){
       console.error(err);
@@ -91,6 +93,7 @@
   // ---------- shell ----------
   function renderShell(){
     var tabs = [['dash', 'Dashboard'], ['orders', 'Orders'], ['exports', 'Exports']];
+    if (can('pay')) tabs.push(['pras', 'Prasudenthis']);
     if (can('manage')) tabs.push(['settings', 'Settings']);
     if (me.owner) tabs.push(['people', 'Staff access']);
     view.innerHTML =
@@ -112,7 +115,7 @@
   function renderTab(){
     var body = document.getElementById('adminBody');
     if (!body) return;
-    ({ dash: renderDash, orders: renderOrders, exports: renderExports, settings: renderSettings, people: renderPeople })[tab](body);
+    ({ dash: renderDash, orders: renderOrders, exports: renderExports, settings: renderSettings, people: renderPeople, pras: renderPras })[tab](body);
   }
 
   // ---------- dashboard ----------
@@ -540,6 +543,65 @@
         KY.toast('Couldn’t save settings (' + (err.code || 'error') + ')', 'bad');
       });
     };
+  }
+
+  // ---------- Prasudenthis pledges (owner, manager, treasurer) ----------
+  // One document, envs/{env}/prasudenthis/2027 = { people: [{ name, status: 'pledged' | 'paid' }] }.
+  // It is public: the Prasudenthis page shows every name with Pledged or Paid.
+  function renderPras(body){
+    var ref = KY.envRef.collection('prasudenthis').doc('2027');
+    var people = null, dirty = false;
+    body.innerHTML = '<p class="muted">Loading…</p>';
+    ref.get().then(function(snap){
+      people = ((snap.exists && snap.data().people) || []).map(function(p){ return { name: p.name, status: p.status === 'paid' ? 'paid' : 'pledged' }; });
+      draw();
+    }).catch(function(err){ console.error(err); body.innerHTML = '<p class="err" style="display:block">Couldn’t load the list (' + esc(err.code || 'error') + ').</p>'; });
+    function draw(){
+      var paid = people.filter(function(p){ return p.status === 'paid'; }).length;
+      body.innerHTML = '<div class="card"><p class="muted" style="margin-top:0">Shown publicly on the Prasudenthis page with a <b>Pledged</b> or <b>Paid</b> label. Tap a label to switch it, then <b>Save</b>.</p>' +
+        '<div class="spread"><b>' + people.length + ' families</b><small class="muted">' + paid + ' paid · ' + (people.length - paid) + ' pledged</small></div>' +
+        '<label class="field" style="margin-top:10px"><span>Find a name</span><input type="search" id="prQ" autocomplete="off"></label>' +
+        '<ul class="list" id="prList">' + people.map(function(p, i){
+          return '<li data-i="' + i + '"><span>' + esc(p.name) + '</span><span class="row" style="gap:6px">' +
+            '<button type="button" class="pill' + (p.status === 'paid' ? ' ok' : '') + '" data-tog="' + i + '" style="border:0;cursor:pointer;min-height:36px">' + (p.status === 'paid' ? 'Paid ✓' : 'Pledged') + '</button>' +
+            '<button type="button" class="linkbtn" data-rm="' + i + '" aria-label="Remove ' + esc(p.name) + '" style="color:var(--bad)">✕</button></span></li>';
+        }).join('') + '</ul></div>' +
+        '<div class="card"><h3>Add a family</h3><label class="field"><span>Name</span><input type="text" id="prName" maxlength="80"></label>' +
+        '<button class="btn small ghost" type="button" id="prAdd">+ Add</button></div>' +
+        '<button class="btn block" type="button" id="prSave"' + (dirty ? '' : ' disabled') + '>' + (dirty ? 'Save changes' : 'Saved') + '</button><div style="height:20px"></div>';
+      var q = document.getElementById('prQ');
+      q.oninput = function(){
+        var t = q.value.trim().toLowerCase();
+        body.querySelectorAll('#prList li').forEach(function(li){ li.hidden = t && people[+li.dataset.i].name.toLowerCase().indexOf(t) < 0; });
+      };
+      body.querySelectorAll('[data-tog]').forEach(function(b){
+        b.onclick = function(){ var p = people[+b.dataset.tog]; p.status = p.status === 'paid' ? 'pledged' : 'paid'; dirty = true; keep(draw); };
+      });
+      body.querySelectorAll('[data-rm]').forEach(function(b){
+        b.onclick = function(){ var p = people[+b.dataset.rm]; if (!confirm('Remove ' + p.name + ' from the list?')) return; people.splice(+b.dataset.rm, 1); dirty = true; keep(draw); };
+      });
+      document.getElementById('prAdd').onclick = function(){
+        var n = document.getElementById('prName').value.trim().replace(/\s+/g, ' ');
+        if (!n) return;
+        people.push({ name: n, status: 'pledged' }); dirty = true; draw();
+      };
+      document.getElementById('prSave').onclick = function(){
+        var btn = this; btn.disabled = true; btn.textContent = 'Saving…';
+        ref.set({ people: people, updatedBy: me.email, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }).then(function(){
+          dirty = false; KY.toast('Prasudenthis saved ✓'); keep(draw);
+        }).catch(function(err){
+          console.error(err); btn.disabled = false; btn.textContent = 'Save changes';
+          KY.toast('Couldn’t save (' + (err.code || 'error') + ')', 'bad');
+        });
+      };
+    }
+    // Redraw without losing the search text or scroll position.
+    function keep(fn){
+      var q = document.getElementById('prQ'), t = q ? q.value : '', y = window.scrollY;
+      fn();
+      var q2 = document.getElementById('prQ'); if (q2 && t) { q2.value = t; q2.oninput(); }
+      window.scrollTo(0, y);
+    }
   }
 
   // ---------- staff access (owner) ----------

@@ -83,12 +83,28 @@
       '<a class="btn ghost block" href="' + map + '" target="_blank" rel="noopener">Open in Maps</a></div>';
   }
 
+  // The list lives in the database (envs/{env}/prasudenthis/2027), not in the code.
   function prasudenthis(){
-    view.innerHTML = '<h1>Prasudenthis 2027</h1>' +
+    var back = '<a class="btn ghost block" href="#/perunnal">Back to Perunnal</a>';
+    var soon = '<h1>Prasudenthis 2027</h1>' +
       '<div class="card" style="text-align:center"><div class="divider">✦</div>' +
       '<p style="font-size:19px">The list of Prasudenthis for the 2027 Perunnal<br>will be published soon.</p>' +
-      '<div class="divider">✦</div></div>' +
-      '<a class="btn ghost block" href="#/perunnal">Back to Perunnal</a>';
+      '<div class="divider">✦</div></div>' + back;
+    view.innerHTML = '<h1>Prasudenthis 2027</h1><p class="muted">Loading…</p>';
+    KY.envRef.collection('prasudenthis').doc('2027').get().then(function(snap){
+      if (location.hash.split('/')[1] !== 'prasudenthis') return;
+      var people = (snap.exists && snap.data().people) || [];
+      if (!people.length) { view.innerHTML = soon; return; }
+      var paid = people.filter(function(p){ return p.status === 'paid'; }).length;
+      view.innerHTML = '<h1>Prasudenthis 2027</h1>' +
+        '<p class="muted">The ' + people.length + ' families sponsoring the Solemn Feast of the Assumption, August 15, 2027. Thank you for your support!</p>' +
+        '<div class="card"><div class="spread" style="margin-bottom:6px"><b>' + people.length + ' Prasudenthis</b>' +
+        '<small class="muted">' + paid + ' paid · ' + (people.length - paid) + ' pledged</small></div>' +
+        '<ul class="list pras-list">' + people.map(function(p){
+          return '<li><span>' + esc(p.name) + '</span>' +
+            (p.status === 'paid' ? '<span class="pill ok">Paid ✓</span>' : '<span class="pill">Pledged</span>') + '</li>';
+        }).join('') + '</ul></div>' + back;
+    }).catch(function(err){ console.error(err); view.innerHTML = soon; });
   }
 
   function more(){

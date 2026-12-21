@@ -67,6 +67,20 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // ---------- Prasudenthis (public list with pledge status) ----------
+      function validPras(d) {
+        return d.keys().hasOnly(['people', 'updatedAt', 'updatedBy'])
+          && d.people is list && d.people.size() <= 300
+          && d.updatedBy == request.auth.token.email && d.updatedAt == request.time;
+      }
+      match /prasudenthis/{docId} {
+        allow get: if okEnv();
+        allow list: if false;
+        allow create, update: if okEnv() && docId == '2027'
+          && hasRole('outfits', ['manager', 'treasurer']) && validPras(request.resource.data);
+        allow delete: if false;
+      }
+
       // ---------- orders ----------
       function baseKeys() {
         return ['fullName', 'familyName', 'ordering', 'uid', 'createdAt',

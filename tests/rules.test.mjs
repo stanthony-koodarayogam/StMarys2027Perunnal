@@ -216,3 +216,21 @@ test('owners cannot be demoted, removed or created from the site', async () => {
   await assertSucceeds(own.doc('allowedUsers/manager@example.com').set({ name: 'Manager', access: { outfits: 'viewer' } }));
   await assertSucceeds(own.doc('allowedUsers/dist@example.com').delete());
 });
+
+// ---------- Prasudenthis list ----------
+test('anyone can read the Prasudenthis list; only treasurers, managers and owners change it', async () => {
+  const list = (email) => ({ people: [{ name: 'Sample Family', status: 'pledged' }], updatedBy: email, updatedAt: ts() });
+  await assertSucceeds(env.unauthenticatedContext().firestore().doc('envs/live/prasudenthis/2027').get());
+  await assertFails(env.unauthenticatedContext().firestore().collection('envs/live/prasudenthis').get());
+  await assertFails(anonDb().doc('envs/live/prasudenthis/2027').set(list('anon@example.com')));
+  await assertFails(staffDb('viewer@example.com').doc('envs/live/prasudenthis/2027').set(list('viewer@example.com')));
+  await assertFails(staffDb('dist@example.com').doc('envs/live/prasudenthis/2027').set(list('dist@example.com')));
+  await assertSucceeds(staffDb('treasurer@example.com').doc('envs/live/prasudenthis/2027').set(list('treasurer@example.com')));
+  await assertSucceeds(staffDb('manager@example.com').doc('envs/live/prasudenthis/2027').set(list('manager@example.com')));
+  await assertSucceeds(staffDb('owner@example.com').doc('envs/live/prasudenthis/2027').set(list('owner@example.com')));
+  // Must be signed by the editor, only the 2027 document, no extra fields, never deleted.
+  await assertFails(staffDb('treasurer@example.com').doc('envs/live/prasudenthis/2027').set(list('someone@example.com')));
+  await assertFails(staffDb('owner@example.com').doc('envs/live/prasudenthis/2028').set(list('owner@example.com')));
+  await assertFails(staffDb('owner@example.com').doc('envs/live/prasudenthis/2027').set({ ...list('owner@example.com'), extra: 1 }));
+  await assertFails(staffDb('owner@example.com').doc('envs/live/prasudenthis/2027').delete());
+});
