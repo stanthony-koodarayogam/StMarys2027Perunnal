@@ -40,7 +40,7 @@
       '</div><div style="height:14px"></div>';
     html += '<div class="card" data-install-wrap><h3>Add to your Home Screen</h3>' +
       '<p>Keep the Perunnal schedule and your order one tap away, like an app.</p>' +
-      '<button class="btn gold block" type="button" data-install>Add to Home Screen</button></div>';
+      '<button class="btn ghost block" type="button" data-install>Add to Home Screen</button></div>';
     view.innerHTML = html;
   }
 
@@ -67,14 +67,14 @@
   function perunnal(){
     var map = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(F.church + ', ' + F.address);
     view.innerHTML = '<h1>Perunnal 2027</h1>' +
-      '<div class="card"><div class="who" style="font-size:14px;color:var(--gold);font-weight:700;letter-spacing:.08em;text-transform:uppercase">' + esc(F.church) + '</div>' +
+      '<div class="card"><div class="who">' + esc(F.church) + '</div>' +
       '<h2 style="margin-top:4px">' + esc(F.title) + '</h2>' +
       '<p>Hosted by <b>' + esc(F.host) + '</b>.</p>' +
       '<ul class="list">' +
-      '<li><span><b>Kodiyettu</b> (flag hoisting)</span><span class="pill">Sun, Aug 8</span></li>' +
-      '<li><span><b>Perunnal</b></span><span class="pill">Fri, Aug 13</span></li>' +
-      '<li><span><b>Perunnal</b></span><span class="pill">Sat, Aug 14</span></li>' +
-      '<li><span><b>Main Feast</b> · Assumption of the Blessed Virgin Mary</span><span class="pill">Sun, Aug 15</span></li>' +
+      '<li><span><b>Kodiyettu</b> (flag hoisting)</span><span class="date">Sun, Aug 8</span></li>' +
+      '<li><span><b>Perunnal</b></span><span class="date">Fri, Aug 13</span></li>' +
+      '<li><span><b>Perunnal</b></span><span class="date">Sat, Aug 14</span></li>' +
+      '<li><span><b>Main Feast</b> · Assumption of the Blessed Virgin Mary</span><span class="date">Sun, Aug 15</span></li>' +
       '</ul></div>' +
       '<div class="card"><h3>Full schedule</h3><p class="muted">Holy Qurbana times, celebrants, procession and cultural programs will be published here soon.</p></div>' +
       '<a class="card flat" style="display:block;text-decoration:none;color:inherit" href="#/prasudenthis"><b>Prasudenthis 2027</b><br><small class="muted">The families sponsoring this year’s feast ›</small></a>' +
@@ -99,7 +99,7 @@
       var paid = people.filter(function(p){ return p.status === 'paid'; }).length;
       var filters = [['all', 'All', people.length], ['pledged', 'Pledged', people.length - paid], ['paid', 'Paid', paid]];
       view.innerHTML = '<h1>Prasudenthis 2027</h1>' +
-        '<p class="muted">The ' + people.length + ' families sponsoring the Solemn Feast of the Assumption, August 15, 2027. Thank you for your support!</p>' +
+        '<p class="muted">The ' + people.length + ' families sponsoring the Solemn Feast of the Assumption, August 15, 2027. Thank you for your support.</p>' +
         '<div class="card">' +
         '<label class="field" style="margin-bottom:10px"><input type="search" id="prsQ" placeholder="Search names" autocomplete="off" aria-label="Search names"></label>' +
         '<div class="pras-filters" role="group" aria-label="Show">' + filters.map(function(f, i){
@@ -152,7 +152,7 @@
   function committees(){
     view.innerHTML = '<h1>Committees</h1>' +
       '<div class="card" style="text-align:center"><div class="divider">✦</div>' +
-      '<p style="font-size:19px">The Perunnal 2027 committees are being formed.<br>Coming soon!</p>' +
+      '<p style="font-size:19px">The Perunnal 2027 committees are being formed.<br>Coming soon.</p>' +
       '<p class="muted">Check back here for each committee and its members.</p>' +
       '<div class="divider">✦</div></div>' +
       '<a class="btn ghost block" href="#/perunnal">Back to Perunnal</a>';

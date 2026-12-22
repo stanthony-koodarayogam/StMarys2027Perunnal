@@ -113,9 +113,9 @@
     return '<h1>Perunnal procession outfits</h1>' +
       (d ? '<p class="notice info">Please order by <b>' + esc(KY.fmtDate(d)) + '</b>.</p>' : '') +
       '<div class="card">' +
-      field('fullName', 'Full Name', st.fullName, 'type="text" autocomplete="name" maxlength="80"') +
-      field('familyName', 'Family Name (Veetuperu)', st.familyName, 'type="text" maxlength="80"') +
-      '<fieldset style="border:0;padding:0;margin:0" id="f-ordering"><legend style="font-weight:700;margin-bottom:8px">Will you be ordering Perunnal procession outfits?</legend>' +
+      field('fullName', 'Full name', st.fullName, 'type="text" autocomplete="name" maxlength="80"') +
+      field('familyName', 'Family name (Veetuperu)', st.familyName, 'type="text" maxlength="80"') +
+      '<fieldset style="border:0;padding:0;margin:0" id="f-ordering"><legend style="font-weight:600;margin-bottom:8px">Will you be ordering Perunnal procession outfits?</legend>' +
       '<div class="choices">' +
       choice('ordering', 'yes', st.ordering === true, 'Yes, I would like to order') +
       choice('ordering', 'no', st.ordering === false, 'No, I will not be ordering') +
@@ -131,7 +131,7 @@
         : '<span class="price tbd">Price to be confirmed</span>';
       html += '<div class="item' + (s.on ? ' on' : '') + '" data-item="' + it.id + '">' +
         '<div class="item-head"><div><h3>' + esc(it.name) + '</h3>' +
-        (it.who ? '<div class="muted" style="font-size:14px;font-weight:700">' + esc(it.who) + '</div>' : '') +
+        (it.who ? '<div class="muted" style="font-size:14px;font-weight:600">' + esc(it.who) + '</div>' : '') +
         '</div>' + priceHtml + '</div>' +
         (it.desc ? '<p class="desc">' + esc(it.desc) + '</p>' : '') +
         '<div class="yn">' +
@@ -421,7 +421,7 @@
     });
     html += '<p>Or pay by <b>cash</b>, or by <b>check</b> payable to ' + esc(payeeNames().join(' or ')) + '.</p>';
     if (memo) {
-      html += '<p style="margin-bottom:6px"><b>Memo:</b> your Full Name and Family Name (Veetuperu), so we can match your payment.</p>' +
+      html += '<p style="margin-bottom:6px"><b>Memo:</b> your full name and family name (Veetuperu), so we can match your payment.</p>' +
         '<div class="pay"><span>' + esc(memo) + '</span><button class="btn small ghost" type="button" data-copy="' + esc(memo) + '" data-label="Memo copied">Copy</button></div>';
     }
     return html;
@@ -432,7 +432,7 @@
     location.hash = '#/order/done';
     if (!r.ordering) {
       view.innerHTML = '<div class="hero"><div class="eyebrow">Thank you</div><h1>Response received</h1>' +
-        '<p>No further action or payment is needed. Thank you for letting us know!</p></div>' +
+        '<p>No further action or payment is needed. Thank you for letting us know.</p></div>' +
         '<a class="btn block" href="#/">Back to Home</a>';
       return;
     }
@@ -441,13 +441,13 @@
     var memo = r.name + ' – ' + r.family;
     var wa = 'https://wa.me/?text=' + encodeURIComponent('My Perunnal 2027 outfit order (St. Anthony Koodarayogam). Order code ' + KY.prettyCode(r.code) + ': ' + url);
     view.innerHTML =
-      '<div class="hero"><div class="eyebrow">Order received</div><h1>Thank you, ' + esc(r.name.split(' ')[0]) + '!</h1>' +
+      '<div class="hero"><div class="eyebrow">Order received</div><h1>Thank you, ' + esc(r.name.split(' ')[0]) + '</h1>' +
       '<p style="margin:0">Total: <b style="font-size:24px;color:var(--brown)">' + amt + '</b></p>' +
       (r.total.unpricedQty ? '<p class="muted" style="margin:4px 0 0">' + tbdNote(r.total) + '. We’ll let you know the amount.</p>' : '') + '</div>' +
       '<div class="card">' + paymentBlock(amt, memo) + '</div>' +
       '<div class="card"><h3>Save your order code</h3><p>Use it any time to see your payment and delivery status.</p>' +
       '<div class="codebox">' + KY.prettyCode(r.code) + '</div>' +
-      '<div class="grid2" style="margin-top:10px"><a class="btn gold" href="' + wa + '" target="_blank" rel="noopener">Save to WhatsApp</a>' +
+      '<div class="grid2" style="margin-top:10px"><a class="btn" href="' + wa + '" target="_blank" rel="noopener">Save to WhatsApp</a>' +
       '<button class="btn ghost" type="button" data-copy="' + esc(url) + '" data-label="Link copied">Copy link</button></div>' +
       '<p class="muted" style="margin-top:10px">A copy is being emailed to <b>' + esc(r.email) + '</b>. It should arrive within about 10 minutes.</p>' +
       '<p class="notice info"><b>Don’t see it?</b> Check your <b>Junk</b> or <b>Spam</b> folder (and Gmail’s Promotions tab). If it’s there, mark it <b>Not junk</b> so future emails from us reach your inbox.</p>' +
