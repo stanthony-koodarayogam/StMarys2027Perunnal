@@ -184,7 +184,7 @@ function buildEmail(o, cfg, env) {
 
   var subject = (env === 'dev' ? '[TEST] ' : '') + 'Your Perunnal 2027 outfit order – ' + money(total) + (tbd ? ' + TBD' : '');
 
-  var text = 'Thank you for submitting your order for the St. Anthony Koodarayogam Perunnal procession outfits!\n\n' +
+  var text = 'Thank you for submitting your order for the St. Anthony Koodarayogam Perunnal procession outfits.\n\n' +
     'Name: ' + o.fullName + '\nFamily Name (Veetuperu): ' + o.familyName + '\n\n' +
     lines.map(function (l) { return '  ' + l.text + '  ' + l.amount; }).join('\n') + '\n' +
     '  TOTAL: ' + money(total) + '\n' + (tbdText ? tbdText + '\n' : '') + '\n' + ship + '\n\n' +
@@ -198,8 +198,8 @@ function buildEmail(o, cfg, env) {
   var brown = '#5A2E17', gold = '#B8913F', cream = '#FBF6EC';
   var html = '<div style="background:' + cream + ';padding:20px;font-family:Arial,Helvetica,sans-serif;color:#33200F">' +
     '<div style="max-width:560px;margin:0 auto;background:#FFFDF8;border:1px solid #E6D8BE;border-radius:14px;padding:22px">' +
-    '<div style="color:' + gold + ';font-size:12px;letter-spacing:2px;text-transform:uppercase;font-weight:bold">St. Anthony Koodarayogam · Perunnal 2027</div>' +
-    '<h1 style="color:' + brown + ';font-family:Georgia,serif;font-size:26px;margin:6px 0 10px">Thank you, ' + esc(String(o.fullName).split(' ')[0]) + '!</h1>' +
+    '<div style="color:' + gold + ';font-size:13px;font-weight:bold">St. Anthony Koodarayogam · Perunnal 2027</div>' +
+    '<h1 style="color:' + brown + ';font-family:Georgia,serif;font-size:26px;margin:6px 0 10px">Thank you, ' + esc(String(o.fullName).split(' ')[0]) + '</h1>' +
     '<p>We received your order for the Perunnal procession outfits.</p>' +
     '<p style="margin:0 0 12px"><b>' + esc(o.fullName) + '</b> · ' + esc(o.familyName) + '</p>' +
     '<table style="width:100%;border-collapse:collapse;font-size:15px">' +
