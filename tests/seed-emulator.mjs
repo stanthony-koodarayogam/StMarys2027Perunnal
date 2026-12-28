@@ -15,7 +15,7 @@ const items = [
   { id: 'saree', name: 'Saree', desc: 'With unstitched blouse piece', who: 'Ladies', price: 25, maxQty: 5, active: true, sizes: [] },
   { id: 'kurta', name: 'Kurta', desc: 'Choose how many in each size', who: 'Men', price: 25, maxQty: 5, active: true,
     sizes: [{ id: 'S', label: 'Small (36)' }, { id: 'M', label: 'Medium (38)' }, { id: 'L', label: 'Large (40)' }, { id: 'XL', label: 'Extra Large (42)' }, { id: 'XXL', label: 'XXL (44)' }] },
-  { id: 'shawl', name: 'Brown Shawl / Dhawani', desc: 'For teen girls (13+), worn with your own cream skirt and blouse', who: 'Teen girls', price: null, maxQty: 5, active: true, sizes: [] },
+  { id: 'shawl', name: 'Brown Shawl / Dhawani', desc: 'For teen girls (13+), worn with your own cream skirt and blouse', who: 'Teen girls', price: 7, maxQty: 5, active: true, sizes: [] },
 ];
 const people = [
   ['Test Mary', 'Testhouse', 'USA', [['saree', '', 2], ['kurta', 'M', 1]], 'Paid', 75],
@@ -27,7 +27,7 @@ const people = [
 await env.withSecurityRulesDisabled(async (ctx) => {
   const db = ctx.firestore();
   await db.doc('envs/dev/config/site').set({
-    ordersOpen: true, deadline: new Date(now + 60 * day), announcement: 'TEST: outfit ordering is open!', shippingNote: '',
+    ordersOpen: true, deadline: new Date('2027-01-15T23:59:59'), announcement: 'TEST: outfit ordering is open!', shippingNote: '',
     keralaDisclaimer: 'Members choosing Kerala shipping are responsible for arranging and paying for onward shipment to the USA. The committee will not handle US delivery for Kerala orders.',
     items, payees: [{ name: 'Test Payee One', zelle: '555.010.0001' }, { name: 'Test Payee Two', zelle: '555.010.0002' }],
     contacts: [{ name: 'Test Payee One', role: 'Costume committee', phone: '555-010-0001' }],
@@ -37,7 +37,7 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   let n = 0;
   for (const [fullName, familyName, shipping, lineSpec, paymentStatus, amountPaid] of people) {
     n++;
-    const lines = lineSpec.map(([item, size, qty]) => ({ item, size, qty, price: item === 'shawl' ? null : 25 }));
+    const lines = lineSpec.map(([item, size, qty]) => ({ item, size, qty, price: item === 'shawl' ? 7 : 25 }));
     const total = lines.reduce((s, l) => s + (l.price || 0) * l.qty, 0);
     const unpricedQty = lines.filter((l) => l.price == null).reduce((s, l) => s + l.qty, 0);
     const code = 'TESTCODE000' + n;

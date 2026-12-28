@@ -8,7 +8,7 @@
 (function(){
   'use strict';
   var KY = window.KY, esc = KY.esc;
-  var view, me = null, orders = [], unsub = null, tab = 'dash', filters = { q: '', pay: '', dist: '', ship: '', showNo: false };
+  var view, me = null, orders = [], unsub = null, tab = 'dash', filters = { q: '', pay: '', dist: '', ship: '', showNo: false, only: '' };
   var authUnsub = null;
 
   function can(what){
@@ -142,12 +142,13 @@
     yes.forEach(function(o){ var t = KY.orderTotal(o.lines); exp += t.total; tbd += t.unpricedQty; rec += Number(o.amountPaid) || 0; });
     var ship = counts(yes, 'shipping'), pay = counts(yes, 'paymentStatus'), dist = counts(yes, 'distributionStatus'), mail = counts(yes, 'emailStatus');
     var tot = itemTotals(yes);
-    var stat = function(v, l){ return '<div class="stat"><b>' + v + '</b><span>' + l + '</span></div>'; };
+    // Each box opens the Orders tab showing the orders behind its number.
+    var stat = function(v, l, go){ return '<button type="button" class="stat" data-go="' + go + '"><b>' + v + '</b><span>' + l + '</span></button>'; };
     var html = '<div class="stats">' +
-      stat(yes.length, 'Orders') + stat(no, 'Not ordering') +
-      stat(KY.money(exp), 'Expected' + (tbd ? ' (+' + tbd + ' TBD)' : '')) + stat(KY.money(rec), 'Received') +
-      stat(KY.money(Math.max(0, exp - rec)), 'Outstanding') + stat(pay['Pending'] || 0, 'Payments pending') +
-      stat(ship['USA'] || 0, 'Ship to USA') + stat(ship['Kerala'] || 0, 'Ship to Kerala') +
+      stat(yes.length, 'Orders', 'all') + stat(no, 'Not ordering', 'no') +
+      stat(KY.money(exp), 'Expected' + (tbd ? ' (+' + tbd + ' TBD)' : ''), 'all') + stat(KY.money(rec), 'Received', 'paid') +
+      stat(KY.money(Math.max(0, exp - rec)), 'Outstanding', 'owing') + stat(pay['Pending'] || 0, 'Payments pending', 'pending') +
+      stat(ship['USA'] || 0, 'Ship to USA', 'usa') + stat(ship['Kerala'] || 0, 'Ship to Kerala', 'kerala') +
       '</div>';
     html += '<div class="card"><h3>Items to order from the vendor</h3><table class="summary">';
     (KY.settings.items || []).forEach(function(it){
@@ -167,12 +168,30 @@
       '<div class="card"><h3>Confirmation emails</h3><div class="row wrap">' + pills(mail) + '</div>' +
       '<p class="muted" style="margin:8px 0 0">“pending” emails go out within a few minutes. “held” means the same email address already got 2 emails that day (a guard against fake orders): open the order and tap “Send the confirmation email again” if it’s real.</p></div>';
     body.innerHTML = html;
+    body.querySelectorAll('.stat[data-go]').forEach(function(b){ b.onclick = function(){ showOrders(b.dataset.go); }; });
+  }
+
+  // Switch to the Orders tab with a fresh filter for one dashboard box.
+  var ONLY_LABELS = { no: 'People who said No', paid: 'Orders with money received', owing: 'Orders with money still owed' };
+  function showOrders(go){
+    filters = { q: '', pay: '', dist: '', ship: '', showNo: false, only: '' };
+    if (go === 'no' || go === 'paid' || go === 'owing') filters.only = go;
+    if (go === 'pending') filters.pay = 'Pending';
+    if (go === 'usa') filters.ship = 'USA';
+    if (go === 'kerala') filters.ship = 'Kerala';
+    tab = 'orders';
+    view.querySelectorAll('[data-tab]').forEach(function(x){ var on = x.dataset.tab === 'orders'; x.classList.toggle('active', on); x.setAttribute('aria-selected', on); });
+    renderTab();
+    window.scrollTo(0, 0);
   }
 
   // ---------- orders list ----------
   function payPill(s){ return s === 'Paid' ? 'ok' : s === 'Partially paid' ? 'warn' : s === 'Pending' ? 'bad' : ''; }
   function matches(o){
-    if (!filters.showNo && !o.ordering) return false;
+    if (filters.only === 'no') { if (o.ordering) return false; }
+    else if (!filters.showNo && !o.ordering) return false;
+    if (filters.only === 'paid' && !(Number(o.amountPaid) > 0)) return false;
+    if (filters.only === 'owing' && !(o.ordering && expected(o) - (Number(o.amountPaid) || 0) > 0)) return false;
     if (filters.pay && o.paymentStatus !== filters.pay) return false;
     if (filters.dist && o.distributionStatus !== filters.dist) return false;
     if (filters.ship && o.shipping !== filters.ship) return false;
@@ -194,7 +213,9 @@
       '<select id="fpay" aria-label="Payment">' + opts(KY.PAYMENT_STATUSES, filters.pay, 'All payments') + '</select>' +
       '<select id="fdist" aria-label="Delivery">' + opts(KY.DIST_STATUSES, filters.dist, 'All delivery') + '</select>' +
       '<select id="fship" aria-label="Shipping">' + opts(['USA', 'Kerala'], filters.ship, 'USA + Kerala') + '</select></div>' +
-      '<label class="switch" style="padding-top:0"><span>Include “not ordering” responses</span><input type="checkbox" id="fno"' + (filters.showNo ? ' checked' : '') + '></label>' +
+      (filters.only
+        ? '<div class="notice spread" style="align-items:center"><span>Showing: <b>' + ONLY_LABELS[filters.only] + '</b></span><button class="btn small ghost" type="button" id="fonly">Show all</button></div>'
+        : '<label class="switch" style="padding-top:0"><span>Include “not ordering” responses</span><input type="checkbox" id="fno"' + (filters.showNo ? ' checked' : '') + '></label>') +
       '<div id="orderList"></div>';
     var redraw = function(){
       var list = orders.filter(matches);
@@ -212,7 +233,8 @@
     document.getElementById('fpay').onchange = function(e){ filters.pay = e.target.value; redraw(); };
     document.getElementById('fdist').onchange = function(e){ filters.dist = e.target.value; redraw(); };
     document.getElementById('fship').onchange = function(e){ filters.ship = e.target.value; redraw(); };
-    document.getElementById('fno').onchange = function(e){ filters.showNo = e.target.checked; redraw(); };
+    if (filters.only) document.getElementById('fonly').onclick = function(){ filters.only = ''; renderOrders(body); };
+    else document.getElementById('fno').onchange = function(e){ filters.showNo = e.target.checked; redraw(); };
     redraw();
   }
 

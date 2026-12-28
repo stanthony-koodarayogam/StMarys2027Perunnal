@@ -66,7 +66,7 @@
           { id: 'XXL', label: 'XXL (44)' }, { id: 'XXXL', label: '3XL (46)' }
         ] },
       { id: 'shawl', name: 'Brown Shawl / Dhawani', desc: 'For teen girls (13+), worn with your own cream skirt and blouse',
-        who: 'Teen girls', price: null, maxQty: 5, active: true, sizes: [] }
+        who: 'Teen girls', price: 7, maxQty: 5, active: true, sizes: [] }
     ],
     payees: [],     // [{ name, zelle }] set in Settings
     contacts: []    // [{ name, role, phone }] set in Settings
