@@ -413,7 +413,8 @@
     var payees = (KY.settings.payees || []).filter(function(p){ return p.name; });
     var html = '<h3>How to pay</h3>';
     if (!payees.length) return html + '<p>Payment details will be shared by the committee.</p>';
-    html += '<p>Send <b>' + amountText + '</b> by Zelle to one of:</p>';
+    var zelleCount = payees.filter(function(p){ return p.zelle; }).length;
+    html += '<p>Send <b>' + amountText + '</b> by Zelle to' + (zelleCount > 1 ? ' one of' : '') + ':</p>';
     payees.forEach(function(p){
       if (!p.zelle) return;
       html += '<div class="pay"><div><b>' + esc(p.zelle) + '</b><br><small>' + esc(p.name) + ' · Committee Member</small></div>' +

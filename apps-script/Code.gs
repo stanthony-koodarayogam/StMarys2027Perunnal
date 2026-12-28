@@ -175,6 +175,7 @@ function buildEmail(o, cfg, env) {
   var memo = o.fullName + ' – ' + o.familyName;
   var tbdText = tbd ? '(+ ' + tbd + ' item' + (tbd > 1 ? 's' : '') + ' with price to be confirmed – we will let you know the amount.)' : '';
   var payNames = payees.map(function (p) { return p.name; }).join(' or ');
+  var toWhom = payees.filter(function (p) { return p.zelle; }).length > 1 ? 'to one of' : 'to';
   // The Kerala address isn't repeated here: it's free text anyone can fill in,
   // and the member typed it in themselves.
   var ship = o.shipping === 'Kerala'
@@ -187,7 +188,7 @@ function buildEmail(o, cfg, env) {
     'Name: ' + o.fullName + '\nFamily Name (Veetuperu): ' + o.familyName + '\n\n' +
     lines.map(function (l) { return '  ' + l.text + '  ' + l.amount; }).join('\n') + '\n' +
     '  TOTAL: ' + money(total) + '\n' + (tbdText ? tbdText + '\n' : '') + '\n' + ship + '\n\n' +
-    'Please complete your order by sending ' + money(total) + ' via Zelle to one of:\n' +
+    'Please complete your order by sending ' + money(total) + ' via Zelle ' + toWhom + ':\n' +
     payees.filter(function (p) { return p.zelle; }).map(function (p) { return '  • ' + p.zelle + ' (' + p.name + ' – Committee Member)'; }).join('\n') + '\n' +
     (payNames ? 'Or pay by cash, or by check payable to ' + payNames + '.\n' : '') +
     'Memo: please include your Full Name and Family Name (Veetuperu) so we can match your payment to your order: ' + memo + '\n\n' +
@@ -207,7 +208,7 @@ function buildEmail(o, cfg, env) {
     (tbdText ? '<p style="background:#FBEFD0;color:#8A5A00;padding:8px 10px;border-radius:8px;font-size:14px">' + esc(tbdText) + '</p>' : '') +
     '<p style="font-size:14px;color:#74604E">' + esc(ship) + '</p>' +
     '<h2 style="color:' + brown + ';font-family:Georgia,serif;font-size:20px;margin:18px 0 6px">Please complete your order</h2>' +
-    '<p>Send <b>' + money(total) + '</b> via Zelle to one of:</p><ul>' +
+    '<p>Send <b>' + money(total) + '</b> via Zelle ' + toWhom + ':</p><ul>' +
     payees.filter(function (p) { return p.zelle; }).map(function (p) { return '<li><b>' + esc(p.zelle) + '</b> – ' + esc(p.name) + ' (Committee Member)</li>'; }).join('') + '</ul>' +
     (payNames ? '<p>Or pay by cash, or by check payable to ' + esc(payNames) + '.</p>' : '') +
     '<p><b>Memo:</b> please include your Full Name and Family Name (Veetuperu) so we can match your payment: <i>' + esc(memo) + '</i></p>' +
