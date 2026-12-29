@@ -206,8 +206,15 @@
       default: home();
     }
     setNav(page === 'status' ? 'more' : (page === 'prasudenthis' || page === 'committees') ? 'perunnal' : page);
+    if (page !== 'admin') countVisit('/' + page);
     KY.install.refresh();
     window.scrollTo(0, 0);
+  }
+  // Visitor counter (GoatCounter, no cookies). Counts the page name only:
+  // never the order code from #/status/<code>. Committee pages are not counted.
+  function countVisit(path){
+    window.__kyPath = path;
+    try { if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: path, title: path }); } catch (e) {}
   }
   function setNav(page){
     document.querySelectorAll('.tabbar a').forEach(function(a){
